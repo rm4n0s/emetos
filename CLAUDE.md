@@ -66,7 +66,7 @@ Before reporting a task as finished, run `gofmt` (on `cmd`, `internal`, `assets`
 - Read Glutter's source in the Go module cache when its behavior is unclear; its `docs/SPEC.md` describes its design
 
 ## Error handling
-Use `github.com/rm4n0s/errors` for all errors. Never use `fmt.Errorf`, and never import the standard library `errors` package: this package re-exports `errors.Is`, `errors.As` and `errors.Unwrap`, so a single import covers everything. Read `AI_GUIDE.md` of github.com/rm4n0s/errors (in the Go module cache: `go list -m -f '{{.Dir}}' github.com/rm4n0s/errors`) before writing error code.
+Use `github.com/rm4n0s/errors` for all errors. Never use `fmt.Errorf`, and never import the standard library `errors` package: this package re-exports `errors.Is`, `errors.As`, `errors.Unwrap` and `errors.Join`, so a single import covers everything. Read `AI_GUIDE.md` of github.com/rm4n0s/errors (in the Go module cache: `go list -m -f '{{.Dir}}' github.com/rm4n0s/errors`) before writing error code.
 
 **Creating errors**
 - New failure with a fixed message: `errors.New("Tag", "message", "key", value, ...)` (all metadata in this one call, never `New(...).SetMetadata(...)`)
@@ -83,6 +83,16 @@ Use `github.com/rm4n0s/errors` for all errors. Never use `fmt.Errorf`, and never
 - Functions return the plain `error` interface, never `*errors.Error` (avoids the non-nil-interface-holding-nil-pointer bug)
 - `errors.FromError(err)` is a plain type assertion. It fails if something else wrapped the error, so don't wrap these errors with anything
 
+**Goroutines** (errors v0.3.1, `AI_GUIDE.md` R7)
+- A goroutine has its own stack, so an error made in it has a route that starts at the goroutine's function. When the error comes back to the code that started the work (a result slot, a channel, a callback, a `Post` to the UI thread, a log line), hand the work over through `errors.Async`: `work := errors.Async(func() error { return s.load(ctx) })` in the function that starts the goroutine, then `go func() { err := work(); ... }()`. The route then reads as if that function had called the work itself (`Service.Run->Service.Run.func1->Service.load.Tag`); no `go` statement, WaitGroup or Go runtime frame is in it
+  - Call `errors.Async` **outside** the goroutine, never inside it (the parent would be lost). For a queue or a worker pool, call it where the job is submitted and keep the function it returns in the job
+  - The function must **return** the error. A value the work produces is assigned to a variable from inside the closure. An error that is sent on a channel or handed to a callback from inside the function does not pass through `Async`
+  - The route is put in place when the function that `Async` returned returns. An error that the work stored or logged before that is safe to read on another goroutine, but shows the goroutine's own route until then
+  - The shared hand-offs do this already: `langfeatures`' provider fan-outs, `debug.Service` (`startCompound`, `Stop`), `testing.Service.RunTests`, `timeline.Service.Request`, `git.Queue.Coalesce`, `exthost`'s `Scope.fileOp`, `shellState.goDebug`, `goTesting`, `writeJob` and `runFileOp`, `Workspaces.backupForHide`, the HTTP client's `Extension.async`, and gitscm's `repository.mutate`, `compute`, `symlinkCandidates` and `includePaths`. New code that hands work to a goroutine does the same; the older `go func() { v, err := f(ctx); post(...) }()` blocks of the views and extensions are moved when they are touched
+- `errors.AsyncRecover` is `Async` that also turns a panic of the work into an error with the Tag `errors.TagPanic` (`"Panic"`). It changes a crash into an error: use it only where the spec asks for a panic to be survived, and ask first. The extension host's guards keep their own Tags (`Extension...Panicked`) and are not replaced by it
+- When several pieces of work can fail and all the failures matter, return `errors.Join(errs...)` (nil when every one is nil) and read it back with `errors.All(err)`, which gives every `*errors.Error` inside a joined or wrapped error: `errors.FromError` returns `ok=false` for a joined error. Keep the first error instead where the spec says "the first failure"
+- An `*errors.Error` is not safe for concurrent use: no `SetMetadata`, `RemoveMetadata` or `SetMessage` on an error that another goroutine can still reach, and never on a sentinel
+
 **Inspecting errors**
 - `appErr, ok := errors.FromError(err)`, then use `appErr.Tag`, `appErr.Metadata`, `appErr.Message`
 - Use `errors.Is` / `errors.As` / `errors.Unwrap` for the underlying cause stored in `OriginalErr`
@@ -98,7 +108,8 @@ Use `github.com/rm4n0s/errors` for all errors. Never use `fmt.Errorf`, and never
       t.Errorf("unexpected failure path: %s", appErr.Route())
   }
   ```
-- A route lists the call chain from outermost to innermost (`Type.Method` or `Func`, joined by `->`) and ends with the Tag. `HasRoute` matches by substring
+- A route lists the call chain from outermost to innermost (`Type.Method` or `Func`, joined by `->`) and ends with the Tag. `HasRoute` matches by substring. Frames of the Go runtime (`goexit`, `main`, `gopanic`) are never in it
+- A failure of work that runs on a goroutine is asserted across the boundary, from the function that started the work down to the Tag: `HasRoute("Service.Stop->Service.Stop.func1->Session.Terminate->Client.Request.DapResponseFailed")`. Errors that come back joined are checked one by one with `errors.All(err)`
 - Log errors with `slog`, passing the error as an attribute (`l.Error("failed", "err", err)`): `*errors.Error` is a `slog.LogValuer`, so the log gets the Tag, Route, Metadata and stack frames, and the logged object can be replayed in a test via `errors.ErrorJson` and `errors.FromJson`. Do not call `ToJson` or `json.Marshal` on an error yourself
 
 ## Git and GitHub
