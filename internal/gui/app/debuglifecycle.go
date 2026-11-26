@@ -66,14 +66,15 @@ func (w *Workspace) confirmDebugOnClose(done func(proceed bool)) {
 				return
 			}
 			svc := w.DebugService()
-			go func() {
+			w.background().run("Stopping the debug sessions", func() error {
+				defer w.onUI(func() { done(true) }) // the closing goes on after a failure, and after a panic
 				ctx, cancel := context.WithTimeout(context.WithoutCancel(w.ctx), debugExitStopTimeout)
 				defer cancel()
 				if err := svc.Stop(ctx, nil, false, false); err != nil {
 					w.Process.Logger.Warn("the debug sessions did not stop for the closing window", "err", err)
 				}
-				w.onUI(func() { done(true) })
-			}()
+				return nil
+			})
 		},
 	})
 }

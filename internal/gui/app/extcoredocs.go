@@ -34,17 +34,25 @@ func place(doc *document.Document, pos extension.Position) func(*textEditor) {
 
 // OpenFile implements exthost.CoreDocuments: the file is read on a goroutine and the document is shown in the active group,
 // with the cursor at pos; a window that is not on screen keeps the document open without an editor. The error is the
-// tag of the read (fileio.Read) or ExtDocumentOpenCanceled when the request ended first.
+// tag of the read (fileio.Read) or ExtDocumentOpenCanceled when the request ended first. The read is handed over through
+// errors.AsyncRecover, made here, so that a panic of it (SPEC §13) is the error that done gets (the Tag errors.TagPanic), which the
+// requester receives; it is also logged and shown once.
 func (d extensionDocuments) OpenFile(ctx context.Context, path string, pos extension.Position, done func(*document.Document, error)) {
 	w := d.w
 	s := w.liveShell()
-	go func() {
-		var doc *document.Document
-		var err error
+	var doc *document.Document
+	read := errors.AsyncRecover(func() (err error) {
 		if s == nil {
 			doc, err = w.Documents.OpenFile(ctx, path, document.NewOptions())
 		} else {
 			doc, err = w.Documents.Acquire(ctx, path, document.NewOptions())
+		}
+		return err
+	})
+	go func() {
+		err := read()
+		if appErr, ok := errors.FromError(err); ok && appErr.Tag == errors.TagPanic {
+			w.background().failed("Opening a file for an extension", err)
 		}
 		w.onUI(func() {
 			switch {

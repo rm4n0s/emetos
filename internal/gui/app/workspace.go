@@ -142,7 +142,7 @@ func (w *Workspace) SetFolder(ctx context.Context, folder string) error {
 	}
 	// the documents that show the settings file of the new folder (and not that of the old one) are the ones read
 	w.settingsDocs.rescan()
-	go w.watchFolder()
+	w.background().run("Watching the folder", func() error { w.watchFolder(); return nil })
 	w.initState(ctx)
 	for _, f := range slices.Clone(w.folderListeners) {
 		(*f)()
@@ -166,7 +166,7 @@ func (w *Workspace) followWorkspaceSettings() {
 		if !tree && !watch {
 			return
 		}
-		go func() {
+		w.background().run("Following the settings of the folder", func() error {
 			if tree && ws.SetConfig(workspace.ConfigFromSettings(w.Settings)) {
 				if err := ws.Refresh(w.ctx, nil); err != nil {
 					w.Process.Logger.Debug("refreshing the folder after a change of settings", "err", err)
@@ -175,7 +175,8 @@ func (w *Workspace) followWorkspaceSettings() {
 			if watch {
 				w.watchFolder()
 			}
-		}()
+			return nil
+		})
 	})
 }
 
@@ -216,8 +217,8 @@ func (w *Workspace) StartWatching(ctx context.Context) (ready <-chan struct{}) {
 	close(st.made) // the watches asked for before (extensionWatch) go on
 	st.mu.Unlock()
 	done := make(chan struct{})
-	go func() {
-		defer close(done)
+	w.background().run("Starting the watches", func() error {
+		defer close(done) // closed also when the work panics (SPEC §13), so that nobody waits for ever
 		w.watchFolder()
 		w.watchUserFolder()
 		for _, doc := range w.Documents.All() {
@@ -225,7 +226,8 @@ func (w *Workspace) StartWatching(ctx context.Context) (ready <-chan struct{}) {
 				w.followFile(path)
 			}
 		}
-	}()
+		return nil
+	})
 	return done
 }
 

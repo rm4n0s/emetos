@@ -478,7 +478,7 @@ func (d *editorCoverage) load(cov *coretesting.Coverage) {
 	ctx, cancel := context.WithCancel(d.win.ctx)
 	d.cancel = cancel
 	uri, id := d.uri, d.fileID
-	go func() {
+	d.win.background().run("Loading the coverage details of a file", func() error {
 		details, err := cov.Details(ctx, uri)
 		d.binding.Post(func() {
 			if d.disposed || ctx.Err() != nil || d.cov != cov || d.fileID != id {
@@ -499,7 +499,8 @@ func (d *editorCoverage) load(cov *coretesting.Coverage) {
 			d.s.syncCoverageKeys()
 			d.s.SetState(func() {})
 		})
-	}()
+		return nil
+	})
 }
 
 // apply puts the marks of the loaded details on the editor.

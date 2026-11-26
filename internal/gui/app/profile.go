@@ -144,7 +144,7 @@ func (w *Workspace) moveToProfile(ctx context.Context, profile string, flush boo
 	st.mu.Lock()
 	st.userSettings, st.userKeybindings, st.userDir = userPath, keysPath, configDir
 	st.mu.Unlock()
-	go w.watchUserFolder()
+	w.background().run("Watching the configuration folder", func() error { w.watchUserFolder(); return nil })
 
 	var first error
 	keep := func(err error) {

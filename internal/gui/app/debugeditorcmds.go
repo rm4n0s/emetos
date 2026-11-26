@@ -286,12 +286,19 @@ func (d *editorDebug) evaluate(expr string, _ buffer.Range, done func(*editor.De
 	}
 	sess, frame := f.Session, f.Frame
 	ctx := d.ctx
-	go func() {
+	d.win.background().run("Evaluating the expression of the hover", func() error {
+		posted := false
+		defer func() {
+			if !posted { // a panic of the evaluation: the hover is told that there is nothing to show
+				d.binding.Post(func() { done(nil) })
+			}
+		}()
 		x, err := sess.Evaluate(ctx, expr, frame, dap.ContextHover)
 		var kids []*debug.Variable
 		if err == nil && x.HasChildren() {
 			kids, _ = x.Children(ctx)
 		}
+		posted = true
 		d.binding.Post(func() {
 			if d.disposed || err != nil || !x.Available() {
 				done(nil)
@@ -308,7 +315,8 @@ func (d *editorDebug) evaluate(expr string, _ buffer.Range, done func(*editor.De
 				},
 			})
 		})
-	}()
+		return nil
+	})
 }
 
 // ---- the commands
@@ -369,7 +377,7 @@ func (d *editorDebug) jumpToCursor() {
 	line, col := p.Line+1, debug.ColumnOfByte(d.lineText(p.Line), p.Col)
 	sess, thread, path := f.Session, f.Thread, d.path
 	ctx := d.s.debugCtx()
-	go func() {
+	d.win.background().run("Finding where to jump to", func() error {
 		targets, err := sess.GotoTargets(ctx, path, line, col)
 		d.win.onUI(func() {
 			if err != nil || d.disposed {
@@ -395,7 +403,8 @@ func (d *editorDebug) jumpToCursor() {
 				d.win.QuickInput.Pick(quickinput.PickOptions{Placeholder: "Select where to jump to", Items: items})
 			}
 		})
-	}()
+		return nil
+	})
 }
 
 // selectionToWatch adds the selected text, or the expression under the cursor, to the Watch view.

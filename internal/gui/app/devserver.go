@@ -80,19 +80,23 @@ func (m *Workspaces) startDevServer() {
 		_ = l.Close()
 		return
 	}
-	go func() {
+	// a panic of one of these (SPEC §13) is logged and ends that goroutine only: the dev server of a connection ends with it, the
+	// loop that accepts connections stays stopped
+	background := m.p.background()
+	background.run("Closing the dev server", func() error {
 		<-m.ctx.Done()
 		_ = l.Close()
-	}()
-	go func() {
+		return nil
+	})
+	background.run("Accepting the connections of the dev server", func() error {
 		for {
 			conn, err := l.Accept()
 			if err != nil {
-				return
+				return nil
 			}
-			go m.serveDev(conn)
+			background.run("Answering a connection of the dev server", func() error { m.serveDev(conn); return nil })
 		}
-	}()
+	})
 }
 
 // serveDev answers the requests of one connection, a JSON line each, one at a time.

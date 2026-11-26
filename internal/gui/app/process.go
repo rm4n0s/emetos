@@ -403,20 +403,21 @@ func (p *Process) WarmGrammars(ctx context.Context, store *settings.Store, docs 
 	for i, id := range languages {
 		lines[i] = int(settings.Get[float64](store, "editor.maxTokenizationLineLength", id))
 	}
-	go func() {
+	p.background().run("Warming the grammars", func() error {
 		for i, id := range languages {
 			if ctx.Err() != nil {
-				return
+				return nil
 			}
 			g, err := p.Grammar(id, lines[i])
 			if err != nil {
-				return // the editor reports it when it opens the file
+				return nil // the editor reports it when it opens the file
 			}
 			if g != nil {
 				g.Warm()
 			}
 		}
-	}()
+		return nil
+	})
 }
 
 // Grammar gives the grammar of a language for tokenizing, made once and shared by the documents

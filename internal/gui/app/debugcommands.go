@@ -458,7 +458,7 @@ func (s *shellState) debugPickLoadedScript() {
 		return
 	}
 	ctx := s.debugCtx()
-	go func() {
+	win.background().run("Listing the loaded scripts", func() error {
 		sources, err := sess.LoadedSources(ctx)
 		win.onUI(func() {
 			if err != nil || !s.Mounted() {
@@ -477,7 +477,8 @@ func (s *shellState) debugPickLoadedScript() {
 			}
 			win.QuickInput.Pick(quickinput.PickOptions{Placeholder: "Select a loaded script to open", Items: items, MatchOnDescription: true})
 		})
-	}()
+		return nil
+	})
 }
 
 // debugStepIntoTarget asks the adapter for the calls on the line of the focused frame and steps into the one that is chosen.
@@ -489,7 +490,7 @@ func (s *shellState) debugStepIntoTarget() {
 	}
 	ctx := s.debugCtx()
 	sess, t, frame := f.Session, f.Thread, f.Frame
-	go func() {
+	win.background().run("Listing the targets to step into", func() error {
 		targets, err := sess.StepInTargets(ctx, frame.ID)
 		win.onUI(func() {
 			if err != nil || len(targets) == 0 || !s.Mounted() {
@@ -504,7 +505,8 @@ func (s *shellState) debugStepIntoTarget() {
 			}
 			win.QuickInput.Pick(quickinput.PickOptions{Placeholder: "Select the target to step into", Items: items})
 		})
-	}()
+		return nil
+	})
 }
 
 // debugNavigate moves the focus through the call stack of the focused thread: -1 up (towards the callers... one frame down in the list),
@@ -666,8 +668,11 @@ func (s *shellState) debugConfigure(args any, add bool) {
 	}
 	finish := func(typ string) {
 		ctx := s.debugCtx()
+		// the write is handed over through errors.AsyncRecover, made here on the UI thread: a panic of it (SPEC §13) is the error that
+		// the failure path below logs and shows
+		write := errors.AsyncRecover(func() error { return writeLaunchConfiguration(ctx, host, folder, path, typ, exists) })
 		go func() {
-			err := writeLaunchConfiguration(ctx, host, folder, path, typ, exists)
+			err := write()
 			win.onUI(func() {
 				if err != nil {
 					win.Process.Logger.Warn("launch.json cannot be written", "path", path, "err", err)

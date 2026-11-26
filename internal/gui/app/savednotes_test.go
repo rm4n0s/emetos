@@ -111,7 +111,7 @@ func (e *savedNotesEnv) export() (loaded *savedNotes, n *notify.Service) {
 	if loaded == nil {
 		return nil, n
 	}
-	loaded.export(context.Background(), func(f func()) { f() }, n, func(string) {})
+	loaded.export(func() error { return loaded.write(context.Background()) }, func(f func()) { f() }, n, func(string) {})
 	return loaded, n
 }
 
@@ -208,7 +208,7 @@ func TestOpenFolderOpensTheFolderOfTheFiles(t *testing.T) {
 	n := notify.NewService(e.p.Logger, nil)
 	loaded := e.p.loadSavedNotes(context.Background())
 	var opened []string
-	loaded.export(context.Background(), func(f func()) { f() }, n, func(folder string) { opened = append(opened, folder) })
+	loaded.export(func() error { return loaded.write(context.Background()) }, func(f func()) { f() }, n, func(folder string) { opened = append(opened, folder) })
 	n.Items()[0].Actions[0].Run()
 	if !slices.Equal(opened, []string{loaded.folder}) {
 		t.Errorf("opened %v, want %v", opened, loaded.folder)

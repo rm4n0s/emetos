@@ -478,11 +478,12 @@ func (s *shellState) welcomeLink(target string) {
 		return
 	}
 	if u, err := url.Parse(target); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
-		go func() {
+		win.background().run("Opening a link of the welcome content", func() error {
 			if err := win.openURI(win.ctx, target); err != nil {
 				win.Process.Logger.Warn("a link of the welcome content cannot be opened", "err", err)
 			}
-		}()
+			return nil
+		})
 	}
 }
 

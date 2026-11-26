@@ -165,8 +165,10 @@ func (m *Workspaces) hideWindow(c *widgets.RegularWindowController) {
 // backupForHide writes the backups of the unsaved documents of every tab at once, when files.hotExit keeps them, and
 // calls done on the UI thread. The texts are read here and written on a goroutine, bounded by backupExitTimeout; a
 // failure is logged and the window hides anyway (nothing is lost: Emetos keeps running with the documents). The
-// failures of the tabs come back as one error (errors.Join) through errors.Async, made here on the UI thread, and are
-// logged one by one (errors.All), each with a route that starts at backupForHide.
+// failures of the tabs come back as one error (errors.Join) through errors.AsyncRecover, made here on the UI thread, and are
+// logged one by one (errors.All), each with a route that starts at backupForHide. A panic of the write (SPEC §13: a panic in a
+// background goroutine is survived) comes back the same way, as an error with the Tag errors.TagPanic, is logged with its route like
+// a failed backup, shows nothing (the window is about to hide), and the window hides as it does after any failure.
 func (m *Workspaces) backupForHide(done func()) {
 	type job struct {
 		w     *Workspace
@@ -186,7 +188,7 @@ func (m *Workspaces) backupForHide(done func()) {
 		done()
 		return
 	}
-	write := errors.Async(func() error {
+	write := errors.AsyncRecover(func() error {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(m.ctxOr()), backupExitTimeout)
 		defer cancel()
 		errs := make([]error, len(jobs))

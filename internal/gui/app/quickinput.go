@@ -124,7 +124,10 @@ func (s *shellState) syncFileIndex() {
 		return
 	}
 	if old := s.fileIndex; old != nil {
-		go old.Close() // stopping waits for a folder that is being read
+		win.background().run("Stopping the list of files", func() error { // stopping waits for a folder that is being read
+			old.Close()
+			return nil
+		})
 	}
 	s.fileIndex = idx
 	if idx != nil {

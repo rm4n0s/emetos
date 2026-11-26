@@ -135,13 +135,14 @@ const signalQuitGrace = backupExitTimeout + 10*time.Second
 // context it gets ends, without asking anybody, so it cannot be ctx itself: the quit that a signal asks for
 // (Workspaces.watchSignal) writes the backups of the unsaved documents on the UI thread first and then ends the run
 // by itself. The context ends when the returned function is called (Run does it when the loop returned), or as the last
-// resort grace after ctx ended, when that quit did not come (the UI thread is stuck, or has not started).
+// resort grace after ctx ended, when that quit did not come (the UI thread is stuck, or has not started). The wait runs through
+// backgroundWork (SPEC §13): a panic of it is logged, and the run then ends with the loop as before.
 func runContext(ctx context.Context, grace time.Duration, logger *slog.Logger) (context.Context, context.CancelFunc) {
 	runCtx, end := context.WithCancel(context.WithoutCancel(ctx))
-	go func() {
+	backgroundWork{log: logger}.run("Waiting for the application to end", func() error {
 		select {
 		case <-runCtx.Done():
-			return
+			return nil
 		case <-ctx.Done():
 		}
 		timer := time.NewTimer(grace)
@@ -152,7 +153,8 @@ func runContext(ctx context.Context, grace time.Duration, logger *slog.Logger) (
 			logger.Warn("the application did not end after the signal; the event loop is ended without waiting", "grace", grace)
 			end()
 		}
-	}()
+		return nil
+	})
 	return runCtx, end
 }
 

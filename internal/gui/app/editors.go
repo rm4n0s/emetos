@@ -175,7 +175,7 @@ func (s *shellState) startTokenizer(e *textEditor, win *Workspace) {
 	s.Go(func(life context.Context) {
 		ctx, cancel := context.WithCancel(life)
 		defer cancel()
-		go func() {
+		win.background().run("Watching the end of the tokenizer", func() error {
 			select {
 			case <-e.done:
 				cancel()
@@ -183,7 +183,8 @@ func (s *shellState) startTokenizer(e *textEditor, win *Workspace) {
 				cancel()
 			case <-ctx.Done():
 			}
-		}()
+			return nil
+		})
 		tokenizer.Run(ctx)
 	})
 }

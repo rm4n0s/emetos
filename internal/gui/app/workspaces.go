@@ -551,7 +551,7 @@ func (m *Workspaces) bind(binding *widgets.WidgetsBinding) {
 // as a quit that was agreed to ends it. Run ends the event loop on its own only when this does not come in time
 // (runContext).
 func (m *Workspaces) watchSignal(ctx context.Context, binding *widgets.WidgetsBinding) {
-	go func() {
+	m.p.background().run("Waiting for the signal that ends the program", func() error {
 		<-ctx.Done()
 		binding.Post(func() {
 			m.quitting = true // a quit that asks is not started now
@@ -566,7 +566,8 @@ func (m *Workspaces) watchSignal(ctx context.Context, binding *widgets.WidgetsBi
 			m.syncTabs()
 			binding.ExitApplication(ui.AppExitTypeRequired)
 		})
-	}()
+		return nil
+	})
 }
 
 // implicitController is the controller of the window.

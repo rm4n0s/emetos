@@ -220,7 +220,7 @@ func (v *headlessView) OnFrame(fn func(*image.RGBA)) {
 	waiting := fn != nil && v.waiting
 	v.mu.Unlock()
 	if waiting {
-		go v.handOver(false)
+		v.parent.background().run("Handing over the picture of a headless view", func() error { v.handOver(false); return nil })
 	}
 }
 
@@ -242,7 +242,9 @@ func (v *headlessView) handOver(again bool) {
 }
 
 // Refresh implements extension.HeadlessView: the latest picture is handed over again (nothing changed since it was made).
-func (v *headlessView) Refresh() { go v.handOver(true) }
+func (v *headlessView) Refresh() {
+	v.parent.background().run("Handing over the picture of a headless view", func() error { v.handOver(true); return nil })
+}
 
 // Resize implements extension.HeadlessView.
 func (v *headlessView) Resize(size extension.Size) error {

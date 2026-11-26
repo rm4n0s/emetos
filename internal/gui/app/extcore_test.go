@@ -235,7 +235,7 @@ func TestAnOpenThatIsCancelledWhileTheFileIsReadReleasesTheDocument(t *testing.T
 			return false
 		}
 	})
-	if appErr, ok := errors.FromError(err); !ok || !appErr.HasRoute("OpenFile.func1.1.ExtDocumentOpenCanceled") {
+	if appErr, ok := errors.FromError(err); !ok || !appErr.HasRoute("OpenFile.func2.1.ExtDocumentOpenCanceled") {
 		t.Fatalf("open: %v", appErr.Route())
 	}
 	if doc, ok := win.Documents.Get(document.FileURI(path)); ok && win.Documents.Refs(doc) != 0 {

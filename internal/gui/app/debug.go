@@ -141,11 +141,12 @@ func (w *Workspace) reloadLaunches() {
 		return
 	}
 	src := w.launchSources()
-	go func() {
+	w.background().run("Reading launch.json", func() error {
 		if err := svc.Launches().Reload(w.ctx, src); err != nil {
 			w.Process.Logger.Warn("launch.json cannot be read", "folder", src.Folder, "err", err)
 		}
-	}()
+		return nil
+	})
 }
 
 // followLaunches reads the launches again when launch.json or a settings file changes on disk.

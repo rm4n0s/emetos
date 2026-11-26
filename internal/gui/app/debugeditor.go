@@ -99,11 +99,12 @@ func (h *debugHub) acquire(host *Workspace, path string, doc *document.Document,
 				if svc == nil {
 					return
 				}
-				go func() {
+				host.background().run("Sending the breakpoints after a save", func() error {
 					if err := svc.DocumentSaved(host.ctx, path); err != nil && host.ctx.Err() == nil {
 						host.Process.Logger.Warn("the breakpoints cannot be sent after a save", "path", path, "err", err)
 					}
-				}()
+					return nil
+				})
 			})
 		})
 		hd.stop = func() { stopChange(); stopSaved() }
@@ -481,7 +482,7 @@ func (d *editorDebug) updateCandidates() {
 		return
 	}
 	ctx, path := d.ctx, d.path
-	go func() {
+	d.win.background().run("Finding the places for breakpoints in a line", func() error {
 		var found []editor.DebugCandidate
 		type loc struct{ line, col int }
 		var locs []loc
@@ -510,7 +511,8 @@ func (d *editorDebug) updateCandidates() {
 			}
 			d.e.view.SetDebugCandidates(found)
 		})
-	}()
+		return nil
+	})
 }
 
 // fmtInts writes numbers as ",1,2".
@@ -544,10 +546,10 @@ func (d *editorDebug) updateValues() {
 	// The loads of the scopes and of their variables are shared with the views (the model keeps what the first request got), so they are
 	// not cancelled when a newer refresh comes (that would leave the views with a load that was cut short): only the result is dropped.
 	ctx := d.win.ctx
-	go func() {
+	d.win.background().run("Reading the inline values", func() error {
 		scopes, err := frame.Scopes(ctx)
 		if err != nil || ctx.Err() != nil {
-			return
+			return nil
 		}
 		type ranged struct {
 			scope debug.InlineScope
@@ -586,7 +588,8 @@ func (d *editorDebug) updateValues() {
 			}
 			d.applyValues(list, frame.Range.Line)
 		})
-	}()
+		return nil
+	})
 }
 
 // applyValues works out the texts for the scopes of the frame and gives them to the editor.
@@ -666,10 +669,10 @@ func (d *editorDebug) updateException() {
 	d.excKey = key
 	thread, line := f.Thread, f.Frame.Range.Line-1
 	ctx := d.ctx
-	go func() {
+	d.win.background().run("Reading the exception of the thread", func() error {
 		info, err := thread.ExceptionInfo(ctx)
 		if err != nil || info == nil || ctx.Err() != nil {
-			return
+			return nil
 		}
 		d.binding.Post(func() {
 			if d.disposed || d.excKey != key {
@@ -693,7 +696,8 @@ func (d *editorDebug) updateException() {
 				d.win.Process.Logger.Warn("the exception widget cannot show", "err", err)
 			}
 		})
-	}()
+		return nil
+	})
 }
 
 // positionOf is the position of the primary cursor of the editor.

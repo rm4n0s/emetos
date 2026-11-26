@@ -3,6 +3,8 @@ package app
 import (
 	"path/filepath"
 
+	"github.com/rm4n0s/errors"
+
 	"github.com/rm4n0s/emetos/assets"
 	"github.com/rm4n0s/emetos/internal/core/command"
 	"github.com/rm4n0s/emetos/internal/core/tutor"
@@ -82,13 +84,16 @@ func (m *Workspaces) openTutor(from *Workspace, profile string, done func(Launch
 	}
 	ctx := m.ctxOr()
 	post := m.poster()
+	// the copy is handed over through errors.AsyncRecover, made here on the UI thread: a panic of it (SPEC §13) is the error that open
+	// gives to fail, which logs it and shows it like any failure of the tutor
+	copyFiles := errors.AsyncRecover(func() error { return tutor.Copy(ctx, assets.Tutor(), assets.TutorRoot, dir, expansions) })
 	if post == nil {
 		// not bound to a binding yet (tests that drive the manager by hand): do it here
-		open(tutor.Copy(ctx, assets.Tutor(), assets.TutorRoot, dir, expansions))
+		open(copyFiles())
 		return
 	}
 	go func() {
-		err := tutor.Copy(ctx, assets.Tutor(), assets.TutorRoot, dir, expansions)
+		err := copyFiles()
 		post(func() { open(err) })
 	}()
 }

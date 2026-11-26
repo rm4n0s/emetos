@@ -75,7 +75,7 @@ func (w *Workspace) tokenizeBlock(language, text string) ([][]extension.Token, b
 // UI thread; any other is a command of the window.
 func (w *Workspace) executeCompletionCommand(ctx context.Context, cmd langfeatures.Command) error {
 	if scope := w.Extensions(); scope != nil && cmd.Owner != "" {
-		go func() {
+		w.background().run("Running the command of a completion item", func() error {
 			found, err := scope.ExecuteServerCommand(ctx, cmd)
 			switch {
 			case err != nil && ctx.Err() == nil:
@@ -87,7 +87,8 @@ func (w *Workspace) executeCompletionCommand(ctx context.Context, cmd langfeatur
 					}
 				})
 			}
-		}()
+			return nil
+		})
 		return nil
 	}
 	return w.runItemCommand(ctx, cmd)

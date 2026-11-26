@@ -82,11 +82,11 @@ func (r *contentRegistration) Changed(uris ...string) {
 			if _, open := w.Documents.Get(u); !open {
 				continue
 			}
-			go func() {
+			w.background().run("Making a provided document again", func() error {
 				content, err := w.Documents.GenerateVirtual(r.ctx, u)
 				if err != nil {
 					w.Process.Logger.Debug("a provided document cannot be made again", "uri", raw, "err", err)
-					return
+					return nil
 				}
 				w.onUI(func() {
 					if r.ctx.Err() != nil {
@@ -96,7 +96,8 @@ func (r *contentRegistration) Changed(uris ...string) {
 						doc.SetText(content.Text)
 					}
 				})
-			}()
+				return nil
+			})
 		}
 	})
 }

@@ -499,12 +499,12 @@ func (s *shellState) testingTick(binding *widgets.WidgetsBinding) {
 		return
 	}
 	ex, ticking, ctx := st.explorer, st.ticking, s.win.ctx
-	go func() {
+	s.win.background().run("Counting up the duration of the test run", func() error {
 		defer ticking.Store(false)
 		for svc.IsRunning() {
 			select {
 			case <-ctx.Done():
-				return
+				return nil
 			case <-time.After(time.Second):
 			}
 			binding.Post(func() {
@@ -513,7 +513,8 @@ func (s *shellState) testingTick(binding *widgets.WidgetsBinding) {
 				}
 			})
 		}
-	}()
+		return nil
+	})
 }
 
 // sideBarActions are the buttons in the title of the side bar: those of Run and Debug while it is shown, and those of the Test Explorer

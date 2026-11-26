@@ -432,19 +432,24 @@ func (s *shellState) refreshTests() {
 	refreshing := st.refreshing
 	s.syncTestingParts()
 	svc := win.TestingService()
-	go func() {
-		err := svc.RefreshTests(ctx, "")
-		cancel()
-		refreshing.Store(false)
-		win.onUI(func() {
-			if s.Mounted() && s.testing.explorer != nil {
-				s.syncTestingParts()
-			}
-			if err != nil && ctx.Err() == nil && win.ctx.Err() == nil {
-				win.Notify.Error("Emetos", describe(err))
-			}
-		})
-	}()
+	win.background().run("Refreshing the tests", func() error {
+		var err error
+		// what the refresh holds is let go and shown also when the work panics (SPEC §13), so that the next refresh can start
+		defer func() {
+			cancel()
+			refreshing.Store(false)
+			win.onUI(func() {
+				if s.Mounted() && s.testing.explorer != nil {
+					s.syncTestingParts()
+				}
+				if err != nil && ctx.Err() == nil && win.ctx.Err() == nil {
+					win.Notify.Error("Emetos", describe(err))
+				}
+			})
+		}()
+		err = svc.RefreshTests(ctx, "")
+		return nil
+	})
 }
 
 // toggleContinuous turns the continuous run of the tests on or off.
@@ -527,11 +532,12 @@ func (s *shellState) configureProfile(args any) {
 			}
 			ref := p.Ref()
 			items = append(items, quickinput.Item{ID: fmt.Sprintf("%s/%d", c.ID, p.ID), Label: p.Label, Description: c.Label, Accept: func(quickinput.KeyMods) {
-				go func() {
+				win.background().run("Configuring the test profile", func() error {
 					if err := svc.ConfigureProfile(ref); err != nil {
 						win.onUI(func() { win.Notify.Error("Emetos", describe(err)) })
 					}
-				}()
+					return nil
+				})
 			}})
 		}
 	}

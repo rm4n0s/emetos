@@ -332,12 +332,13 @@ func savedNotesMessage(folder string) string {
 	return "Your notes and Scratchpad text were saved as files in " + folder + "."
 }
 
-// export writes the files and tells the user. It does its I/O on the calling goroutine (call it off the UI thread); post hands
-// work to the UI thread, which makes the notification in n, and open opens the folder in a new workspace tab (it runs on the UI
-// thread, when the user presses Open Folder). A failure is logged and shown as an error notification; with no marker the next start
-// tries again.
-func (s *savedNotes) export(ctx context.Context, post func(func()), n *notify.Service, open func(folder string)) {
-	err := s.write(ctx)
+// export writes the files, through write, and tells the user. It does its I/O on the calling goroutine (call it off the UI thread);
+// post hands work to the UI thread, which makes the notification in n, and open opens the folder in a new workspace tab (it runs on
+// the UI thread, when the user presses Open Folder). A failure is logged and shown as an error notification; with no marker the next
+// start tries again. write is the write of the files ((*savedNotes).write with its context), handed over through errors.AsyncRecover
+// by the code that starts the goroutine (startSavedNotes), so that a panic of the write (SPEC §13) is a failure like any other.
+func (s *savedNotes) export(write func() error, post func(func()), n *notify.Service, open func(folder string)) {
+	err := write()
 	if err != nil {
 		s.log.Error("the notes and the Scratchpad text cannot be saved as files", "err", err)
 		post(func() {
@@ -372,5 +373,6 @@ func (m *Workspaces) startSavedNotes(post func(func())) {
 			run.notify.Error("Emetos", "Cannot open "+folder+": "+describe(err))
 		}
 	}
-	go run.texts.export(ctx, post, run.notify, open)
+	write := errors.AsyncRecover(func() error { return run.texts.write(ctx) })
+	go run.texts.export(write, post, run.notify, open)
 }
