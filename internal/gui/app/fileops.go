@@ -107,33 +107,35 @@ type opsRun struct {
 
 // runFileOp runs a file operation on a goroutine, applies its events to the tree, and then, on the UI thread, makes the
 // editors follow it and calls done with the outcome. Nothing runs when the shell is gone. The operation is handed to the
-// goroutine through errors.Async, made here on the UI thread, so the route of a failure starts at the command that asked for
-// the operation and not at the goroutine.
+// goroutine through State.GoErr, which calls errors.Async here on the UI thread, so the route of a failure starts at the
+// command that asked for the operation and not at the goroutine. The operation itself runs through errors.AsyncRecover, also
+// made here: a panic of it (SPEC §13: a panic in a background goroutine is survived) comes back as an error with the Tag
+// errors.TagPanic, so that GoErr takes it as the error of the work, applies what the operation did and calls done with it,
+// where the command reports it like any failed operation (GoErr alone would report a panic as CallbackPanicked and never call done).
+// The route of the error of the operation (a panic or not) is put in place by that inner hand-over, so it reads
+// runFileOp->runFileOp.func1->...->Tag, without the frames of GoErr.
 func (s *shellState) runFileOp(binding *widgets.WidgetsBinding, work func(ctx context.Context) (workspace.OpResult, error), done func(opsRun)) {
 	win := PeekWorkspace(s.Context())
 	var life context.Context // the life of the shell, which the goroutine sets before it runs the operation
 	var res workspace.OpResult
-	run := errors.Async(func() (err error) {
+	run := errors.AsyncRecover(func() (err error) {
 		res, err = work(life)
 		return err
 	})
-	s.Go(func(ctx context.Context) {
+	s.GoErr(func(ctx context.Context) error {
 		life = ctx
 		err := run()
 		if ws := win.currentWorkspace(); ws != nil && !res.Empty() {
 			ws.Apply(life, res.Events())
 		}
-		binding.Post(func() {
-			if !s.Mounted() {
-				return
-			}
-			if !res.Empty() {
-				s.followFileOp(binding, res)
-			}
-			if done != nil {
-				done(opsRun{res: res, err: err})
-			}
-		})
+		return err
+	}, func(err error) {
+		if !res.Empty() {
+			s.followFileOp(binding, res)
+		}
+		if done != nil {
+			done(opsRun{res: res, err: err})
+		}
 	})
 }
 
@@ -1251,15 +1253,19 @@ func (s *shellState) revealInOS(binding *widgets.WidgetsBinding, args any) {
 			folders = append(folders, dir)
 		}
 	}
-	s.Go(func(life context.Context) {
+	var failedDir string // the folder that could not be shown, set by the work for done
+	s.GoErr(func(life context.Context) error {
 		for _, dir := range folders {
 			if err := open(life, bc, (&url.URL{Scheme: "file", Path: dir}).String()); err != nil {
-				binding.Post(func() {
-					win.Process.Logger.Warn("cannot show the folder in the file manager", "path", dir, "err", err)
-					win.Notify.Error("Emetos", "Cannot show the folder in the file manager: "+describe(err))
-				})
-				return
+				failedDir = dir
+				return err
 			}
+		}
+		return nil
+	}, func(err error) {
+		if err != nil {
+			win.Process.Logger.Warn("cannot show the folder in the file manager", "path", failedDir, "err", err)
+			win.Notify.Error("Emetos", "Cannot show the folder in the file manager: "+describe(err))
 		}
 	})
 }

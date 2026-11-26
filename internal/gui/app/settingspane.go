@@ -352,9 +352,9 @@ func (s *shellState) openSettingsJSON(target settings.Target, key string) {
 		win.Notify.Warn("Emetos", "Open a folder to edit the settings of the workspace.")
 		return
 	}
-	s.Go(func(life context.Context) {
+	line, column := 0, 0 // the work assigns them, done reads them
+	s.GoErr(func(life context.Context) error {
 		err := ensureSettingsFile(life, path)
-		line, column := 0, 0
 		if err == nil && key != "" {
 			// the document that is open has the text the cursor goes in, which may not be what the file has
 			text, open := win.settingsDocs.OpenText(path)
@@ -365,16 +365,13 @@ func (s *shellState) openSettingsJSON(target settings.Target, key string) {
 			}
 			line, column = settingsKeyPosition(text, key)
 		}
-		binding.Post(func() {
-			if !s.Mounted() {
-				return
-			}
-			if err != nil {
-				win.Process.Logger.Warn("cannot make the settings file", "err", err)
-				win.Notify.Error("Emetos", "Cannot open "+path+": "+describe(err))
-				return
-			}
-			s.openPathAt(binding, path, line, column, openOptions{})
-		})
+		return err
+	}, func(err error) {
+		if err != nil {
+			win.Process.Logger.Warn("cannot make the settings file", "err", err)
+			win.Notify.Error("Emetos", "Cannot open "+path+": "+describe(err))
+			return
+		}
+		s.openPathAt(binding, path, line, column, openOptions{})
 	})
 }

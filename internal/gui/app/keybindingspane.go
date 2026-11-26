@@ -286,19 +286,13 @@ func (s *shellState) openKeybindingsJSON() {
 	win := PeekWorkspace(s.Context())
 	binding := widgets.WidgetsBindingOf(s.Context())
 	k := win.userKeys
-	s.Go(func(life context.Context) {
-		err := k.ensure(life)
-		binding.Post(func() {
-			if !s.Mounted() {
-				return
-			}
-			if err != nil {
-				win.Process.Logger.Warn("cannot make the keybindings file", "err", err)
-				win.Notify.Error("Emetos", "Cannot open "+k.filePath()+": "+describe(err))
-				return
-			}
-			s.openPathAt(binding, k.filePath(), 0, 0, openOptions{})
-		})
+	s.GoErr(func(life context.Context) error { return k.ensure(life) }, func(err error) {
+		if err != nil {
+			win.Process.Logger.Warn("cannot make the keybindings file", "err", err)
+			win.Notify.Error("Emetos", "Cannot open "+k.filePath()+": "+describe(err))
+			return
+		}
+		s.openPathAt(binding, k.filePath(), 0, 0, openOptions{})
 	})
 }
 

@@ -229,18 +229,17 @@ func (s *shellState) bindTitleBar(binding *widgets.WidgetsBinding) func() {
 // revealFolder shows a folder in the file manager of the desktop (an OpenURI portal, on a goroutine).
 func (s *shellState) revealFolder(dir string) {
 	win := PeekWorkspace(s.Context())
-	binding := widgets.WidgetsBindingOf(s.Context())
 	bc := s.Context()
 	open := win.OpenURI
 	if open == nil {
 		open = desktop.OpenURI
 	}
-	s.Go(func(life context.Context) {
-		if err := open(life, bc, (&url.URL{Scheme: "file", Path: dir}).String()); err != nil {
-			binding.Post(func() {
-				win.Process.Logger.Warn("cannot show the folder in the file manager", "path", dir, "err", err)
-				win.Notify.Error("Emetos", "Cannot show the folder in the file manager: "+describe(err))
-			})
+	s.GoErr(func(life context.Context) error {
+		return open(life, bc, (&url.URL{Scheme: "file", Path: dir}).String())
+	}, func(err error) {
+		if err != nil {
+			win.Process.Logger.Warn("cannot show the folder in the file manager", "path", dir, "err", err)
+			win.Notify.Error("Emetos", "Cannot show the folder in the file manager: "+describe(err))
 		}
 	})
 }
@@ -249,22 +248,19 @@ func (s *shellState) revealFolder(dir string) {
 // opens as a new workspace tab, or its tab becomes the active one when it is open already.
 func (s *shellState) pickFolderInNewTab() {
 	win := PeekWorkspace(s.Context())
-	binding := widgets.WidgetsBindingOf(s.Context())
 	bc := s.Context()
-	s.Go(func(life context.Context) {
-		path, err := chooseFolder(life, bc, win.Folder)
-		binding.Post(func() {
-			if !s.Mounted() {
-				return
-			}
-			if err != nil {
-				win.Process.Logger.Warn("the folder dialog failed", "err", err)
-				win.Notify.Error("Emetos", "Cannot show the dialog to open a folder: "+describe(err))
-				return
-			}
-			if path != "" {
-				win.Process.Workspaces.OpenFolder(win, path, true, false, nil)
-			}
-		})
+	var path string // the work assigns it, done reads it
+	s.GoErr(func(life context.Context) (err error) {
+		path, err = chooseFolder(life, bc, win.Folder)
+		return err
+	}, func(err error) {
+		if err != nil {
+			win.Process.Logger.Warn("the folder dialog failed", "err", err)
+			win.Notify.Error("Emetos", "Cannot show the dialog to open a folder: "+describe(err))
+			return
+		}
+		if path != "" {
+			win.Process.Workspaces.OpenFolder(win, path, true, false, nil)
+		}
 	})
 }

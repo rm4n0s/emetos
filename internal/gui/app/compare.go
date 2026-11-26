@@ -137,18 +137,18 @@ func (s *shellState) refreshSaved(path string) {
 	if !ok {
 		return
 	}
-	binding := s.binding
-	s.Go(func(life context.Context) {
-		content, err := win.Process.Virtual.Generate(life, uri)
+	var content document.VirtualContent // the work assigns it, done reads it
+	s.GoErr(func(life context.Context) (err error) {
+		content, err = win.Process.Virtual.Generate(life, uri)
+		return err
+	}, func(err error) {
 		if err != nil {
 			win.Process.Logger.Debug("the saved text of a comparison cannot be read", "path", path, "err", err)
 			return
 		}
-		binding.Post(func() {
-			if s.Mounted() && doc.Text() != content.Text {
-				doc.SetText(content.Text)
-			}
-		})
+		if doc.Text() != content.Text {
+			doc.SetText(content.Text)
+		}
 	})
 }
 

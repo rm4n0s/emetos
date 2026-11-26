@@ -634,16 +634,12 @@ func chooseFolder(ctx context.Context, bc widgets.BuildContext, current string) 
 // chosen in the window. A dialog that fails is reported as a notification.
 func (s *shellState) pickFolder() {
 	win := PeekWorkspace(s.Context())
-	binding := widgets.WidgetsBindingOf(s.Context())
 	bc := s.Context()
-	s.Go(func(life context.Context) {
-		path, err := chooseFolder(life, bc, win.Folder)
-		binding.Post(func() {
-			if s.Mounted() {
-				s.folderChosen(path, err)
-			}
-		})
-	})
+	var path string // the work assigns it, done reads it
+	s.GoErr(func(life context.Context) (err error) {
+		path, err = chooseFolder(life, bc, win.Folder)
+		return err
+	}, func(err error) { s.folderChosen(path, err) })
 }
 
 // folderChosen is what the window does with the answer of the folder dialog, on the UI thread: it opens the

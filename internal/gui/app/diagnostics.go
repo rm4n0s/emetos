@@ -58,8 +58,8 @@ func (s *shellState) followDiagnostics(binding *widgets.WidgetsBinding, e *textE
 	})
 	e.view.SetOpeners(
 		func(uri string) {
-			s.Go(func(life context.Context) {
-				if err := win.openURI(life, uri); err != nil {
+			s.GoErr(func(life context.Context) error { return win.openURI(life, uri) }, func(err error) {
+				if err != nil {
 					win.Notify.Error("Emetos", "Cannot open "+uri+": "+describe(err))
 				}
 			})

@@ -22,12 +22,13 @@ import (
 // Ported from VS Code: src/vs/workbench/contrib/testing/browser/testExplorerActions.ts
 
 // goTesting runs a request of the test service on a goroutine of its own and reports a failure on this screen: a notification. A run that
-// was cancelled is not a failure. The request is handed over through errors.Async, made here on the UI thread, so the route of the
-// logged error starts at the command that asked, not at the goroutine.
+// was cancelled is not a failure. The request is handed over through errors.AsyncRecover, made here on the UI thread, so the route of
+// the logged error starts at the command that asked, not at the goroutine, and a panic of the request (SPEC §13: a panic in a
+// background goroutine is survived) comes back as an error with the Tag errors.TagPanic, which is logged and shown like any failure.
 func (s *shellState) goTesting(what string, f func(ctx context.Context) error) {
 	win := s.win
 	ctx := win.ctx
-	request := errors.Async(func() error { return f(ctx) })
+	request := errors.AsyncRecover(func() error { return f(ctx) })
 	go func() {
 		err := request()
 		if err == nil || ctx.Err() != nil {

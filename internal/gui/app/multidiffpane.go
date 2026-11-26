@@ -215,13 +215,13 @@ func (p *multiDiffPane) load() {
 	p.loadCancel = cancel
 	p.loadGen++
 	gen, key := p.loadGen, in.Key()
-	binding := widgets.WidgetsBindingOf(p.s.Context())
-	p.s.Go(func(life context.Context) {
+	var files []extension.MultiDiffResource // the work assigns it, done reads it
+	p.s.GoErr(func(life context.Context) (err error) {
 		stop := context.AfterFunc(life, cancel)
 		defer stop()
-		files, err := reg.p.Resources(ctx, key)
-		binding.Post(func() { p.loaded(gen, files, err) })
-	})
+		files, err = reg.p.Resources(ctx, key)
+		return err
+	}, func(err error) { p.loaded(gen, files, err) })
 	p.model.Refresh()
 }
 

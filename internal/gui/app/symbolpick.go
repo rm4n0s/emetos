@@ -235,17 +235,15 @@ func (s *shellState) openWorkspaceSymbol(reg *langfeatures.Registry, sym langfea
 		show(sym)
 		return
 	}
-	s.Go(func(life context.Context) {
-		resolved, err := reg.ResolveWorkspaceSymbol(life, sym)
-		win.onUI(func() {
-			if !s.Mounted() {
-				return
-			}
-			if err != nil {
-				win.Notify.Error("Emetos", describe(err))
-				return
-			}
-			show(resolved)
-		})
+	var resolved langfeatures.WorkspaceSymbol // the work assigns it, done reads it
+	s.GoErr(func(life context.Context) (err error) {
+		resolved, err = reg.ResolveWorkspaceSymbol(life, sym)
+		return err
+	}, func(err error) {
+		if err != nil {
+			win.Notify.Error("Emetos", describe(err))
+			return
+		}
+		show(resolved)
 	})
 }

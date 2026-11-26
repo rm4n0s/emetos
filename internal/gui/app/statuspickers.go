@@ -273,20 +273,21 @@ func (s *shellState) reopenWithEncoding(binding *widgets.WidgetsBinding, e *text
 func (s *shellState) readWithEncoding(binding *widgets.WidgetsBinding, e *textEditor, enc fileio.Encoding) {
 	win := PeekWorkspace(s.Context())
 	file := e.doc.URI().Path
-	s.Go(func(life context.Context) {
-		res, err := fileio.Read(life, file, fileio.ReadOptions{Encoding: enc.ID, ForceEncoding: true, AllowBinary: true})
-		binding.Post(func() {
-			if !s.Mounted() || e.disposed {
-				return
-			}
-			if err != nil {
-				win.Notify.Error("Emetos", "Cannot reopen "+filepath.Base(file)+" with the encoding "+enc.LabelLong+": "+describe(err))
-				return
-			}
-			views := s.captureViews(e.doc)
-			e.doc.Reload(res)
-			s.documentReloaded(binding, e.doc, views, true)
-		})
+	var res fileio.ReadResult // the work assigns it, done reads it
+	s.GoErr(func(life context.Context) (err error) {
+		res, err = fileio.Read(life, file, fileio.ReadOptions{Encoding: enc.ID, ForceEncoding: true, AllowBinary: true})
+		return err
+	}, func(err error) {
+		if e.disposed {
+			return
+		}
+		if err != nil {
+			win.Notify.Error("Emetos", "Cannot reopen "+filepath.Base(file)+" with the encoding "+enc.LabelLong+": "+describe(err))
+			return
+		}
+		views := s.captureViews(e.doc)
+		e.doc.Reload(res)
+		s.documentReloaded(binding, e.doc, views, true)
 	})
 }
 

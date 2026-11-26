@@ -162,17 +162,16 @@ func (s *shellState) clearRecent() {
 // background and left out.
 func (s *shellState) showRecent(binding *widgets.WidgetsBinding) {
 	win := PeekWorkspace(s.Context())
-	s.Go(func(life context.Context) {
+	var recent storage.RecentlyOpened // the work assigns it, done reads it
+	s.GoErr(func(life context.Context) error {
 		g, err := win.Process.State.LoadGlobal(life)
+		recent = g.Recent.Existing(storage.DiskExists) // what could be read is used also when the rest could not
+		return err
+	}, func(err error) {
 		if err != nil {
 			win.Process.Logger.Debug("the recently opened list cannot be used", "err", err)
 		}
-		recent := g.Recent.Existing(storage.DiskExists)
-		binding.Post(func() {
-			if s.Mounted() {
-				s.pickRecent(binding, recent)
-			}
-		})
+		s.pickRecent(binding, recent)
 	})
 }
 

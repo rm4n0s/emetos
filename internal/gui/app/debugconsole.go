@@ -67,8 +67,8 @@ func (s *shellState) initDebugConsole(binding *widgets.WidgetsBinding) {
 			s.openPathAt(binding, path, line, column, openOptions{Preview: true, TakeFocus: true})
 		},
 		OpenURL: func(url string) {
-			s.Go(func(life context.Context) {
-				if err := win.openURI(life, url); err != nil {
+			s.GoErr(func(life context.Context) error { return win.openURI(life, url) }, func(err error) {
+				if err != nil {
 					win.Process.Logger.Warn("cannot open a link of the Debug Console", "url", url, "err", err)
 				}
 			})

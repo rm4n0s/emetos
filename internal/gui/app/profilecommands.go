@@ -167,15 +167,11 @@ func (s *shellState) askProfileName(value, except string, accept func(name strin
 
 // profileTask runs work on a goroutine and calls then with its outcome on the UI thread, unless the window is gone.
 func (s *shellState) profileTask(work func(ctx context.Context) (string, error), then func(name string, err error)) {
-	binding := widgets.WidgetsBindingOf(s.Context())
-	s.Go(func(life context.Context) {
-		name, err := work(life)
-		binding.Post(func() {
-			if s.Mounted() {
-				then(name, err)
-			}
-		})
-	})
+	var name string // the work assigns it, then reads it
+	s.GoErr(func(life context.Context) (err error) {
+		name, err = work(life)
+		return err
+	}, func(err error) { then(name, err) })
 }
 
 // switchTo gives the window the profile and tells the user when that fails.

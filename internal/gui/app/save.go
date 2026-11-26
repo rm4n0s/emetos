@@ -96,6 +96,9 @@ type saveState struct {
 	asOpen map[*document.Document]bool
 	// removeCommands take the handlers of the save commands off the registry.
 	removeCommands []func()
+	// write, when set, writes a job in place of SaveJob.Write: the seam of a test that makes the write panic, which a healthy file
+	// system never does (SPEC §13). It is read on the UI thread, by writeJob.
+	write func(ctx context.Context, job *document.SaveJob) (fileio.FileStat, error)
 }
 
 // saveFailure is the failure of a save, with what the buttons of its notification do.
@@ -330,15 +333,22 @@ func (s *shellState) saveDocument(doc *document.Document, req saveRequest, done 
 // writeJob writes a save job on a goroutine and tells the file watcher about the write at once, so that the
 // event of our own write is not taken for a change by another program (SPEC §10.5); then, on the UI thread,
 // it calls done with the stat and the error. Nothing is called when the shell is gone. The write is handed to the
-// goroutine through errors.Async, made here on the UI thread, so the route of a failure starts at the save that asked
-// for it and not at the goroutine.
+// goroutine through errors.AsyncRecover, made here on the UI thread, so the route of a failure starts at the save that asked
+// for it and not at the goroutine, and a panic of the write (SPEC §13: a panic in a background goroutine is survived) comes
+// back as an error with the Tag errors.TagPanic, which done takes like any failed write. It is State.Go and not State.GoErr:
+// the job is aborted on the UI thread also when the shell is gone, and GoErr's done would not run then.
 func (s *shellState) writeJob(job *document.SaveJob, done func(fileio.FileStat, error)) {
 	win := PeekWorkspace(s.Context())
 	binding := widgets.WidgetsBindingOf(s.Context())
 	var life context.Context // the life of the shell, which the goroutine sets before it writes
 	var stat fileio.FileStat
-	write := errors.Async(func() (err error) {
-		stat, err = job.Write(life)
+	seam := s.saves.write
+	write := errors.AsyncRecover(func() (err error) {
+		if seam != nil {
+			stat, err = seam(life, job)
+		} else {
+			stat, err = job.Write(life)
+		}
 		return err
 	})
 	s.Go(func(ctx context.Context) {
@@ -481,7 +491,6 @@ func (s *shellState) saveAsSuggestion(doc *document.Document) SaveDialogOptions 
 // goroutine, or, where the desktop has none, a prompt for the path. A cancelled dialog changes nothing.
 func (s *shellState) saveDocumentAs(doc *document.Document, req saveRequest, done func(saved bool)) {
 	win := PeekWorkspace(s.Context())
-	binding := widgets.WidgetsBindingOf(s.Context())
 	bc := s.Context()
 	finish := func(ok bool) {
 		if done != nil {
@@ -508,25 +517,23 @@ func (s *shellState) saveDocumentAs(doc *document.Document, req saveRequest, don
 	if choose == nil {
 		choose = chooseSavePath
 	}
-	s.Go(func(life context.Context) {
-		path, err := choose(life, bc, suggestion)
-		binding.Post(func() {
-			if !s.Mounted() {
-				return
-			}
-			switch {
-			case err != nil && dialogUnavailable(err):
-				s.promptSavePath(doc, req, suggestion, finish)
-			case err != nil:
-				win.Process.Logger.Warn("the save dialog failed", "err", err)
-				win.Notify.Error("Emetos", "Cannot show the dialog to save a file: "+describe(err))
-				finish(false)
-			case path == "":
-				finish(false)
-			default:
-				s.saveAsPath(doc, path, req, finish)
-			}
-		})
+	var path string // the work assigns it, done reads it
+	s.GoErr(func(life context.Context) (err error) {
+		path, err = choose(life, bc, suggestion)
+		return err
+	}, func(err error) {
+		switch {
+		case err != nil && dialogUnavailable(err):
+			s.promptSavePath(doc, req, suggestion, finish)
+		case err != nil:
+			win.Process.Logger.Warn("the save dialog failed", "err", err)
+			win.Notify.Error("Emetos", "Cannot show the dialog to save a file: "+describe(err))
+			finish(false)
+		case path == "":
+			finish(false)
+		default:
+			s.saveAsPath(doc, path, req, finish)
+		}
 	})
 }
 
@@ -730,25 +737,23 @@ func (s *shellState) revertDocument(binding *widgets.WidgetsBinding, doc *docume
 		finish(false)
 		return
 	}
-	s.Go(func(life context.Context) {
-		res, err := job.Read(life)
-		binding.Post(func() {
-			if !s.Mounted() {
-				return
-			}
-			if err != nil {
-				win.Process.Logger.Warn("reverting failed", "uri", doc.URI().String(), "err", err)
-				win.Notify.Error("Emetos", "Failed to revert '"+doc.URI().Title()+"': "+describe(err),
-					notify.Action{Label: "Retry", Run: func() { s.revertDocument(binding, doc, done) }})
-				finish(false)
-				return
-			}
-			views := s.captureViews(doc)
-			doc.FinishRevert(job, res)
-			s.dismissSaveNote(doc)
-			s.documentReloaded(binding, doc, views, true)
-			finish(true)
-		})
+	var res fileio.ReadResult // the work assigns it, done reads it
+	s.GoErr(func(life context.Context) (err error) {
+		res, err = job.Read(life)
+		return err
+	}, func(err error) {
+		if err != nil {
+			win.Process.Logger.Warn("reverting failed", "uri", doc.URI().String(), "err", err)
+			win.Notify.Error("Emetos", "Failed to revert '"+doc.URI().Title()+"': "+describe(err),
+				notify.Action{Label: "Retry", Run: func() { s.revertDocument(binding, doc, done) }})
+			finish(false)
+			return
+		}
+		views := s.captureViews(doc)
+		doc.FinishRevert(job, res)
+		s.dismissSaveNote(doc)
+		s.documentReloaded(binding, doc, views, true)
+		finish(true)
 	})
 }
 
