@@ -12,7 +12,7 @@ require (
 	github.com/microsoft/go-mssqldb v1.11.2
 	github.com/quic-go/quic-go v0.64.1
 	github.com/redis/go-redis/v9 v9.23.0
-	github.com/rm4n0s/errors v0.2.0
+	github.com/rm4n0s/errors v0.3.1
 	github.com/rm4n0s/glutter v1.17.8
 	go.mongodb.org/mongo-driver/v2 v2.9.2
 	golang.org/x/crypto v0.58.0
