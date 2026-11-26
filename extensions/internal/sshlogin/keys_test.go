@@ -33,7 +33,7 @@ func TestParseAuthorizedKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	smallPub, _ := ssh.NewPublicKey(&rsa1024.PublicKey)
-	cert := &ssh.Certificate{Key: ed.signer.PublicKey(), CertType: ssh.UserCert, ValidBefore: ssh.CertTimeInfinity}
+	cert := &ssh.Certificate{Key: ed.signer.PublicKey(), CertType: ssh.UserCert, ValidPrincipals: []string{"user"}, ValidBefore: ssh.CertTimeInfinity}
 	if err := cert.SignCert(rand.Reader, newKey(t).signer); err != nil {
 		t.Fatal(err)
 	}
