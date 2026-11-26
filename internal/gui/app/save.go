@@ -329,12 +329,21 @@ func (s *shellState) saveDocument(doc *document.Document, req saveRequest, done 
 
 // writeJob writes a save job on a goroutine and tells the file watcher about the write at once, so that the
 // event of our own write is not taken for a change by another program (SPEC §10.5); then, on the UI thread,
-// it calls done with the stat and the error. Nothing is called when the shell is gone.
+// it calls done with the stat and the error. Nothing is called when the shell is gone. The write is handed to the
+// goroutine through errors.Async, made here on the UI thread, so the route of a failure starts at the save that asked
+// for it and not at the goroutine.
 func (s *shellState) writeJob(job *document.SaveJob, done func(fileio.FileStat, error)) {
 	win := PeekWorkspace(s.Context())
 	binding := widgets.WidgetsBindingOf(s.Context())
-	s.Go(func(life context.Context) {
-		stat, err := job.Write(life)
+	var life context.Context // the life of the shell, which the goroutine sets before it writes
+	var stat fileio.FileStat
+	write := errors.Async(func() (err error) {
+		stat, err = job.Write(life)
+		return err
+	})
+	s.Go(func(ctx context.Context) {
+		life = ctx
+		err := write()
 		if err == nil {
 			if w := win.Watcher(); w != nil {
 				w.Suppress(job.Path(), stat)

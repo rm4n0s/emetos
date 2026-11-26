@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -64,6 +65,8 @@ type rigOpts struct {
 	extensions []extension.Factory
 	// settings are more settings.
 	settings map[string]any
+	// logger is the logger of the process; the default one when nil.
+	logger *slog.Logger
 }
 
 // newDebugRig makes the window and waits until the launches are read.
@@ -85,7 +88,7 @@ func newDebugRigWith(t *testing.T, folder string, o rigOpts) *debugRig {
 		values[k] = v
 	}
 	testutil.Settings(t, paths, values)
-	p := newTestProcess(ProcessOptions{Paths: paths, Extensions: append([]extension.Factory{devdebug.New}, o.extensions...)})
+	p := newTestProcess(ProcessOptions{Paths: paths, Extensions: append([]extension.Factory{devdebug.New}, o.extensions...), Logger: o.logger})
 	win, err := NewWorkspace(context.Background(), p, folder)
 	if err != nil {
 		t.Fatal(err)

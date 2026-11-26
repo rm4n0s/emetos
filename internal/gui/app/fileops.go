@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rm4n0s/errors"
 	"github.com/rm4n0s/glutter/desktop"
 	"github.com/rm4n0s/glutter/foundation"
 	"github.com/rm4n0s/glutter/services"
@@ -105,11 +106,20 @@ type opsRun struct {
 }
 
 // runFileOp runs a file operation on a goroutine, applies its events to the tree, and then, on the UI thread, makes the
-// editors follow it and calls done with the outcome. Nothing runs when the shell is gone.
+// editors follow it and calls done with the outcome. Nothing runs when the shell is gone. The operation is handed to the
+// goroutine through errors.Async, made here on the UI thread, so the route of a failure starts at the command that asked for
+// the operation and not at the goroutine.
 func (s *shellState) runFileOp(binding *widgets.WidgetsBinding, work func(ctx context.Context) (workspace.OpResult, error), done func(opsRun)) {
 	win := PeekWorkspace(s.Context())
-	s.Go(func(life context.Context) {
-		res, err := work(life)
+	var life context.Context // the life of the shell, which the goroutine sets before it runs the operation
+	var res workspace.OpResult
+	run := errors.Async(func() (err error) {
+		res, err = work(life)
+		return err
+	})
+	s.Go(func(ctx context.Context) {
+		life = ctx
+		err := run()
 		if ws := win.currentWorkspace(); ws != nil && !res.Empty() {
 			ws.Apply(life, res.Events())
 		}

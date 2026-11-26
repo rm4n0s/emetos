@@ -1,8 +1,11 @@
 package httpclient
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/rm4n0s/errors"
 
 	"github.com/rm4n0s/emetos/extension"
 	"github.com/rm4n0s/emetos/extensions/httpclient/store"
@@ -156,5 +159,22 @@ func TestABrokenRequestFileIsShownWithItsError(t *testing.T) {
 	}
 	if got := r.notes(); len(got) == 0 || !strings.Contains(got[len(got)-1], "read-only") {
 		t.Errorf("notes = %v", got)
+	}
+}
+
+// TestAsyncKeepsTheRouteOfTheWork: the work runs on a goroutine and its error reaches done on the UI thread with a route that starts at
+// the function that asked for the work, as if async had run it itself (errors.Async).
+func TestAsyncKeepsTheRouteOfTheWork(t *testing.T) {
+	r := newRig(t)
+	var got error
+	r.ext.async(func(context.Context) error { return errors.New("TestWorkFailed", "the work failed") }, func(err error) { got = err })
+	r.settle()
+	appErr, ok := errors.FromError(got)
+	if !ok {
+		t.Fatalf("expected *errors.Error, got %T: %v", got, got)
+	}
+	const want = "Extension.async->Extension.async.func1->TestAsyncKeepsTheRouteOfTheWork.func1.TestWorkFailed"
+	if !appErr.HasRoute(want) {
+		t.Errorf("unexpected failure path: %s, want %s", appErr.Route(), want)
 	}
 }

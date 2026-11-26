@@ -29,16 +29,23 @@ type result[R any] struct {
 
 // fanOut calls the providers at the same time, each on a goroutine of its own, and returns their answers in the order of
 // the providers. It returns when every provider has answered; a provider that ignores ctx holds it up, which is why the
-// providers of an extension are called through a guard that gives up when ctx ends.
+// providers of an extension are called through a guard that gives up when ctx ends. The calls are handed to the goroutines
+// through errors.Async, made here, so the route of a provider's error starts at the function that asked and not at the
+// goroutine: Registry.Hover->fanOut[...]->fanOut[...].func1->Registry.Hover.func1->provider.ProvideHover.Tag.
 func fanOut[P, R any](ctx context.Context, regs []Registered[P], call func(context.Context, P) (R, error)) []result[R] {
 	out := make([]result[R], len(regs))
 	var wg sync.WaitGroup
 	for i, reg := range regs {
+		out[i] = result[R]{owner: reg.Owner, provider: reg.Provider}
+		work := errors.Async(func() error {
+			v, err := call(ctx, reg.Provider)
+			out[i].val = v
+			return err
+		})
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			v, err := call(ctx, reg.Provider)
-			out[i] = result[R]{owner: reg.Owner, provider: reg.Provider, val: v, err: err}
+			out[i].err = work()
 		}()
 	}
 	wg.Wait()
@@ -157,10 +164,16 @@ func (r *Registry) HoverEach(ctx context.Context, doc Document, pos Position, ea
 	rs := make([]result[*Hover], len(regs))
 	var wg sync.WaitGroup
 	for i, reg := range regs {
+		var h *Hover
+		ask := errors.Async(func() error { // made here, so the route of the provider's error starts at HoverEach
+			var err error
+			h, err = reg.Provider.ProvideHover(ctx, doc, pos)
+			return err
+		})
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			h, err := reg.Provider.ProvideHover(ctx, doc, pos)
+			err := ask()
 			mu.Lock()
 			defer mu.Unlock()
 			rs[i] = result[*Hover]{owner: reg.Owner, err: err}

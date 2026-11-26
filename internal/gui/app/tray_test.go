@@ -35,13 +35,19 @@ type trayRun struct {
 // others open after it) and waits until the tray is registered. extra are settings.
 func runTray(t *testing.T, extra map[string]any, names ...string) *trayRun {
 	t.Helper()
+	return runTrayWith(t, extra, ProcessOptions{}, names...)
+}
+
+// runTrayWith is runTray with options of the process (a logger).
+func runTrayWith(t *testing.T, extra map[string]any, popts ProcessOptions, names ...string) *trayRun {
+	t.Helper()
 	env := newMultiEnv(t, extra)
 	r := &trayRun{}
 	for _, name := range names {
 		r.dirs = append(r.dirs, env.folder(name, "a.go"))
 	}
 	var fd *gluttertest.FakeDesktop
-	r.multiApp, fd = env.runRoot(Options{Folder: r.dirs[0]}, ProcessOptions{}, true)
+	r.multiApp, fd = env.runRoot(Options{Folder: r.dirs[0]}, popts, true)
 	r.fd = fd
 	for _, dir := range r.dirs[1:] {
 		if _, err := r.m.Open(WorkspaceSpec{Folder: dir}); err != nil {

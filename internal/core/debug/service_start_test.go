@@ -341,6 +341,17 @@ func TestCompounds(t *testing.T) {
 		}
 		_ = wantRoute(t, err, "startCompound.DebugCompoundConfigurationMissing")
 	})
+	t.Run("a session that cannot connect keeps the route of the compound", func(t *testing.T) {
+		e := newEnv(t, nil)
+		_, launch := launchFolder(t, e, file)
+		// no script for A or B: each session fails on its own goroutine, and the route starts at the request all the same (errors.Async)
+		ok, err := e.svc.StartDebugging(ctxT(t), launch, debug.Target{Name: "Loose"}, debug.SessionOptions{})
+		if ok {
+			t.Fatal("started")
+		}
+		_ = wantRoute(t, err, "Service.StartDebugging->Service.startDebugging->Service.startCompound->Service.startCompound.func1->Service.createSession->"+
+			"Service.doCreateSession->Service.launchOrAttachToSession->Session.initialize->Debugger.connect->env.connect.TestNoScript")
+	})
 	t.Run("a folder that is not there", func(t *testing.T) {
 		e := newEnv(t, nil)
 		_, launch := launchFolder(t, e, file)

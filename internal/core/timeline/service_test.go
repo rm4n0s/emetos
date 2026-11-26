@@ -144,6 +144,24 @@ func TestRequestIsNilForAnUnknownSourceOrAnotherScheme(t *testing.T) {
 	}
 }
 
+// TestRequestKeepsTheRouteOfAProviderError: the provider runs on a goroutine, and the route of its error starts at Request, as if
+// Request had called it itself (errors.Async).
+func TestRequestKeepsTheRouteOfAProviderError(t *testing.T) {
+	s := New()
+	register(t, s, "p", []string{"file"}, funcProvider(func(context.Context, string, Options) (Page, error) {
+		return Page{}, rerrors.New("TestHistoryUnreadable", "the history cannot be read")
+	}))
+	res := request(t, s, "p", "file:///a", Options{})
+	appErr, ok := rerrors.FromError(res.Err)
+	if !ok {
+		t.Fatalf("expected *errors.Error, got %T: %v", res.Err, res.Err)
+	}
+	const want = "request->Service.Request->Service.Request.func2->funcProvider.Provide->TestRequestKeepsTheRouteOfAProviderError.func1.TestHistoryUnreadable"
+	if !appErr.HasRoute(want) {
+		t.Errorf("unexpected failure path: %s, want %s", appErr.Route(), want)
+	}
+}
+
 func TestRequestGivesTheErrorAndCancelsTheContext(t *testing.T) {
 	s := New()
 	started := make(chan context.Context, 1)

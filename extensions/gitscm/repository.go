@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rm4n0s/errors"
+
 	"github.com/rm4n0s/emetos/extension"
 	"github.com/rm4n0s/emetos/extensions/gitscm/git"
 )
@@ -393,17 +395,19 @@ func compute(ctx context.Context, repo *git.Repo, opts git.StatusOptions, gitDir
 	var snap snapshot
 	var wg sync.WaitGroup
 	var statusErr, refsErr error
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
+	// the two commands are handed to their goroutines through errors.Async, made here, so the route of a failure starts at compute
+	status := errors.Async(func() (err error) {
 		start := time.Now()
-		snap.status, statusErr = repo.Status(ctx, opts)
+		snap.status, err = repo.Status(ctx, opts)
 		snap.timings.Status = time.Since(start)
-	}()
-	go func() {
-		defer wg.Done()
-		snap.refs, refsErr = repo.Refs(ctx, "refs/heads", "refs/remotes", "refs/tags")
-	}()
+		return err
+	})
+	refs := errors.Async(func() (err error) {
+		snap.refs, err = repo.Refs(ctx, "refs/heads", "refs/remotes", "refs/tags")
+		return err
+	})
+	wg.Go(func() { statusErr = status() })
+	wg.Go(func() { refsErr = refs() })
 	wg.Wait()
 	switch {
 	case statusErr != nil:

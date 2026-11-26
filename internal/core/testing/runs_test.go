@@ -117,7 +117,8 @@ func TestAProfileThatFailsKeepsItsResult(t *testing.T) {
 	r := newRig(t)
 	pid := r.profile(ct.ProfileSpec{Run: func(context.Context, ct.ProfileRequest) error { return plainError("the runner crashed") }})
 	res, err := r.runAll(context.Background(), pid)
-	routeOf(t, err, "Service.runTarget.TestingRunFailed")
+	// the target runs on a goroutine of its own, and the route still starts at the request (errors.Async)
+	routeOf(t, err, "rig.runAll->Service.RunTests->Service.RunTests.func1->Service.runTarget.TestingRunFailed")
 	if res == nil || !res.IsComplete() {
 		t.Fatal("no completed result")
 	}

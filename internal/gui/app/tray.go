@@ -164,7 +164,9 @@ func (m *Workspaces) hideWindow(c *widgets.RegularWindowController) {
 
 // backupForHide writes the backups of the unsaved documents of every tab at once, when files.hotExit keeps them, and
 // calls done on the UI thread. The texts are read here and written on a goroutine, bounded by backupExitTimeout; a
-// failure is logged and the window hides anyway (nothing is lost: Emetos keeps running with the documents).
+// failure is logged and the window hides anyway (nothing is lost: Emetos keeps running with the documents). The
+// failures of the tabs come back as one error (errors.Join) through errors.Async, made here on the UI thread, and are
+// logged one by one (errors.All), each with a route that starts at backupForHide.
 func (m *Workspaces) backupForHide(done func()) {
 	type job struct {
 		w     *Workspace
@@ -184,20 +186,18 @@ func (m *Workspaces) backupForHide(done func()) {
 		done()
 		return
 	}
-	write := func() []error {
+	write := errors.Async(func() error {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(m.ctxOr()), backupExitTimeout)
 		defer cancel()
-		var errs []error
-		for _, j := range jobs {
-			if err := j.batch.Write(ctx); err != nil {
-				errs = append(errs, err)
-			}
+		errs := make([]error, len(jobs))
+		for i, j := range jobs {
+			errs[i] = j.batch.Write(ctx)
 		}
-		return errs
-	}
-	finish := func(errs []error) {
-		for _, err := range errs {
-			m.p.Logger.Warn("the unsaved documents cannot be backed up before the window is hidden", "err", err)
+		return errors.Join(errs...) // nil when every tab was backed up
+	})
+	finish := func(err error) {
+		for _, failure := range errors.All(err) { // FromError does not look inside a joined error
+			m.p.Logger.Warn("the unsaved documents cannot be backed up before the window is hidden", "err", failure)
 		}
 		done()
 	}
@@ -207,8 +207,8 @@ func (m *Workspaces) backupForHide(done func()) {
 		return
 	}
 	go func() {
-		errs := write()
-		b.Post(func() { finish(errs) })
+		err := write()
+		b.Post(func() { finish(err) })
 	}()
 }
 

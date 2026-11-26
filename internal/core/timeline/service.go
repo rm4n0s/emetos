@@ -296,10 +296,16 @@ func (s *Service) Request(parent context.Context, source, uri string, opts Optio
 	}
 	ctx, cancel := context.WithCancel(parent)
 	req := &Request{Source: source, URI: uri, Options: opts, cancel: cancel}
+	var page Page
+	// errors.Async, made here: the route of the provider's error starts at Request, not at the goroutine
+	provide := errors.Async(func() error {
+		var err error
+		page, err = reg.p.Provide(ctx, uri, opts)
+		return err
+	})
 	go func() {
 		defer cancel()
-		page, err := reg.p.Provide(ctx, uri, opts)
-		if err != nil {
+		if err := provide(); err != nil {
 			done(Result{Err: err})
 			return
 		}

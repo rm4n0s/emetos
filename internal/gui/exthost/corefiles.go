@@ -11,19 +11,26 @@ import (
 
 // fileOp runs a file request off the UI thread, in one of the FileOpSlots of the scope, and replies with what it returns.
 // A request that waits for a slot while its context ends fails with CoreFileWaitCanceled. The folder is the one of the
-// scope, never one the request names; the functions of package confine refuse a path that leaves it.
+// scope, never one the request names; the functions of package confine refuse a path that leaves it. The request is handed to
+// its goroutine through errors.Async, made here on the UI thread, so the route of a failure starts at the topic that asked:
+// Scope.coreFilesRead->Scope.fileOp->Scope.fileOp.func1->Scope.coreFilesRead.func1->Read.ConfineIsDirectory.
 func (s *Scope) fileOp(c *coreCall, run func(ctx context.Context, folder string) (any, error)) {
 	folder := s.opts.Info.Folder
 	slots := s.fileSlots
-	go func() {
+	var v any
+	work := errors.Async(func() error {
 		select {
 		case slots <- struct{}{}:
 			defer func() { <-slots }()
 		case <-c.ctx.Done():
-			c.reply(nil, errors.NewErr("CoreFileWaitCanceled", c.ctx.Err()))
-			return
+			return errors.NewErr("CoreFileWaitCanceled", c.ctx.Err())
 		}
-		v, err := run(c.ctx, folder)
+		var err error
+		v, err = run(c.ctx, folder)
+		return err
+	})
+	go func() {
+		err := work()
 		c.reply(v, err)
 	}()
 }

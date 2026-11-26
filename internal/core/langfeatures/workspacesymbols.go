@@ -5,6 +5,8 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/rm4n0s/errors"
+
 	"github.com/rm4n0s/emetos/internal/core/lsp"
 )
 
@@ -55,11 +57,16 @@ func (r *Registry) WorkspaceSymbols(ctx context.Context, query string) ([]Worksp
 	rs := make([]result[[]WorkspaceSymbol], len(regs))
 	var wg sync.WaitGroup
 	for i, reg := range regs {
+		rs[i] = result[[]WorkspaceSymbol]{owner: reg.Owner, provider: reg.Provider}
+		ask := errors.Async(func() error { // made here, so the route of the provider's error starts at WorkspaceSymbols
+			v, err := reg.Provider.ProvideWorkspaceSymbols(ctx, query)
+			rs[i].val = v
+			return err
+		})
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			v, err := reg.Provider.ProvideWorkspaceSymbols(ctx, query)
-			rs[i] = result[[]WorkspaceSymbol]{owner: reg.Owner, provider: reg.Provider, val: v, err: err}
+			rs[i].err = ask()
 		}()
 	}
 	wg.Wait()

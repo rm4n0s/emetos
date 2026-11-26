@@ -283,6 +283,24 @@ func TestSessionStopAndDisconnect(t *testing.T) {
 		}
 		e.wait(debug.EventSessionEnded, nil)
 	})
+	t.Run("stopping every session keeps the route of the request in a failure", func(t *testing.T) {
+		e := newEnv(t, nil)
+		caps := map[string]any{"supportsTerminateRequest": true}
+		e.script("stubborn", join(handshake(caps, noBreakpoints(caps)),
+			steps(daptest.ReplyError("terminate", "cannot terminate the program", nil)), ending()))
+		sess, _, err := e.start(fakeConfig("stubborn"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		idle(t, sess)
+		// each session is stopped on a goroutine of its own, and the route starts at Stop all the same (errors.Async)
+		err = e.svc.Stop(ctx, nil, false, false)
+		_ = wantRoute(t, err, "Service.Stop->Service.Stop.func1->Session.Terminate->Client.Request.DapResponseFailed")
+		if err := e.svc.Stop(ctx, sess, true, false); err != nil {
+			t.Fatal(err)
+		}
+		e.wait(debug.EventSessionEnded, nil)
+	})
 	t.Run("terminating an attach ends the program", func(t *testing.T) {
 		e := newEnv(t, nil)
 		caps := map[string]any{"supportTerminateDebuggee": true, "supportsTerminateRequest": true}

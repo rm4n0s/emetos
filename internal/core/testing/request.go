@@ -176,10 +176,12 @@ func (s *Service) RunTests(ctx context.Context, req RunRequest) (*Result, error)
 	var errMu sync.Mutex
 	var first error
 	for _, t := range req.Targets {
+		// errors.Async, made here: the route of a profile's failure starts at RunTests, not at the goroutine of its target
+		run := errors.Async(func() error { return s.runTarget(runCtx, res, t, req) })
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := s.runTarget(runCtx, res, t, req); err != nil {
+			if err := run(); err != nil {
 				errMu.Lock()
 				if first == nil {
 					first = err

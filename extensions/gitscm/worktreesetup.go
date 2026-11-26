@@ -119,21 +119,27 @@ func (x *gitscm) symlinkWorktreeFolders(ctx context.Context, repo *git.Repo, roo
 // symlinkCandidates finds the folders of the main work tree to link: ignored by git, matching the patterns, and holding no tracked file.
 func symlinkCandidates(ctx context.Context, repo *git.Repo, patterns []string) ([]string, error) {
 	var ignored, matched, wholly string
+	// the three listings run at the same time; each is handed to its goroutine through errors.Async, made here, so the route of a
+	// failure starts at symlinkCandidates and not at the goroutine
+	asks := [3]func() error{
+		errors.Async(func() (err error) {
+			ignored, err = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludeStandard: true})
+			return err
+		}),
+		errors.Async(func() (err error) {
+			matched, err = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludePatterns: patterns})
+			return err
+		}),
+		errors.Async(func() (err error) {
+			wholly, err = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludeStandard: true, Directory: true})
+			return err
+		}),
+	}
 	var errs [3]error
 	var wg sync.WaitGroup
-	wg.Add(3)
-	go func() {
-		defer wg.Done()
-		ignored, errs[0] = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludeStandard: true})
-	}()
-	go func() {
-		defer wg.Done()
-		matched, errs[1] = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludePatterns: patterns})
-	}()
-	go func() {
-		defer wg.Done()
-		wholly, errs[2] = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludeStandard: true, Directory: true})
-	}()
+	for i, ask := range asks {
+		wg.Go(func() { errs[i] = ask() })
+	}
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
@@ -214,22 +220,30 @@ func (x *gitscm) copyWorktreeIncludeFiles(ctx context.Context, repo *git.Repo, r
 // includePaths lists the ignored paths to copy into the worktree.
 func includePaths(ctx context.Context, repo *git.Repo, worktree string, patterns, linked []string) ([]string, error) {
 	var ignored, directories, included, tracked string
+	// the four listings run at the same time, each handed to its goroutine through errors.Async, made here (see symlinkCandidates)
+	asks := [4]func() error{
+		errors.Async(func() (err error) {
+			ignored, err = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludeStandard: true})
+			return err
+		}),
+		errors.Async(func() (err error) {
+			directories, err = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludeStandard: true, Directory: true, NoEmptyDirectory: true})
+			return err
+		}),
+		errors.Async(func() (err error) {
+			included, err = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludePatterns: patterns})
+			return err
+		}),
+		errors.Async(func() (err error) {
+			tracked, err = repo.LsFilesIn(ctx, worktree)
+			return err
+		}),
+	}
 	var errs [4]error
 	var wg sync.WaitGroup
-	wg.Add(4)
-	go func() {
-		defer wg.Done()
-		ignored, errs[0] = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludeStandard: true})
-	}()
-	go func() {
-		defer wg.Done()
-		directories, errs[1] = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludeStandard: true, Directory: true, NoEmptyDirectory: true})
-	}()
-	go func() {
-		defer wg.Done()
-		included, errs[2] = repo.LsIgnored(ctx, git.LsIgnoredOptions{ExcludePatterns: patterns})
-	}()
-	go func() { defer wg.Done(); tracked, errs[3] = repo.LsFilesIn(ctx, worktree) }()
+	for i, ask := range asks {
+		wg.Go(func() { errs[i] = ask() })
+	}
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {

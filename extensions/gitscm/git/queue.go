@@ -172,11 +172,10 @@ type coalescer struct {
 
 type round struct {
 	joined int // the number of callers that wait for the round
-	ctx    context.Context
-	op     Op
-	fn     func(ctx context.Context) error
-	done   chan struct{}
-	err    error
+	// run is the operation of the round, handed over through errors.Async by the ask that made the round.
+	run  func() error
+	done chan struct{}
+	err  error
 }
 
 // Coalesce runs fn as an operation of the queue, merging the asks that come while it runs: the first ask starts a run; the
@@ -186,6 +185,10 @@ type round struct {
 // started it); a caller whose ctx ends stops waiting and gets an error with the tag GitQueueCancelled. A run uses the fn of the
 // first ask that joined it.
 func (q *Queue) Coalesce(ctx context.Context, key string, op Op, fn func(ctx context.Context) error) error {
+	// The run of a round that this ask makes. It is handed to the goroutine of the rounds through errors.Async, called here on the
+	// goroutine of the ask, so the route of its error starts at the function that asked: Queue.Coalesce->Queue.Coalesce.func1->Queue.Do.
+	runCtx := context.WithoutCancel(ctx)
+	run := errors.Async(func() error { return q.Do(runCtx, op, fn) })
 	q.mu.Lock()
 	c := q.coalesce[key]
 	if c == nil {
@@ -194,12 +197,12 @@ func (q *Queue) Coalesce(ctx context.Context, key string, op Op, fn func(ctx con
 	}
 	var r *round
 	if c.running == nil {
-		r = &round{ctx: context.WithoutCancel(ctx), op: op, fn: fn, done: make(chan struct{})}
+		r = &round{run: run, done: make(chan struct{})}
 		c.running = r
 		go q.runRounds(key, c, r)
 	} else {
 		if c.next == nil {
-			c.next = &round{ctx: context.WithoutCancel(ctx), op: op, fn: fn, done: make(chan struct{})}
+			c.next = &round{run: run, done: make(chan struct{})}
 		}
 		r = c.next
 	}
@@ -217,7 +220,7 @@ func (q *Queue) Coalesce(ctx context.Context, key string, op Op, fn func(ctx con
 // runRounds runs the round, then the one that waited behind it, until none is left.
 func (q *Queue) runRounds(key string, c *coalescer, r *round) {
 	for r != nil {
-		r.err = q.Do(r.ctx, r.op, r.fn)
+		r.err = r.run()
 		close(r.done)
 		q.mu.Lock()
 		r, c.running, c.next = c.next, c.next, nil

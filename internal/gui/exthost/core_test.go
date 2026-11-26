@@ -402,6 +402,9 @@ func TestFilesTopicsAreConfinedToTheFolder(t *testing.T) {
 			}
 			_, err := ask(tt.topic, payload)
 			wantRoute(t, err, tt.route)
+			// the request runs on a goroutine of its own, and the route starts at the handler of the topic all the same (errors.Async)
+			handler := map[string]string{extension.TopicFilesList: "coreFilesList", extension.TopicFilesStat: "coreFilesStat", extension.TopicFilesRead: "coreFilesRead"}[tt.topic]
+			wantRoute(t, err, "Scope."+handler+"->Scope.fileOp->Scope.fileOp.func1->Scope."+handler+".func1->"+tt.route)
 		})
 	}
 	t.Run("a payload that is not a request", func(t *testing.T) {
@@ -424,7 +427,7 @@ func TestFilesTopicsAreConfinedToTheFolder(t *testing.T) {
 		cancel()
 		done := make(chan error, 1)
 		s.fileOp(&coreCall{ctx: ctx, reply: func(_ any, err error) { done <- err }}, func(context.Context, string) (any, error) { return nil, nil })
-		wantRoute(t, <-done, "Scope.fileOp.func1.CoreFileWaitCanceled")
+		wantRoute(t, <-done, "Scope.fileOp->Scope.fileOp.func1.CoreFileWaitCanceled")
 		for range FileOpSlots {
 			<-s.fileSlots
 		}

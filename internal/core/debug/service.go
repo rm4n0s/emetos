@@ -361,11 +361,16 @@ func (s *Service) startCompound(ctx context.Context, launch *Launch, comp Compou
 	results := make([]result, len(jobs))
 	var wg sync.WaitGroup
 	for i, j := range jobs {
+		// errors.Async, made here: the route of a session's failure starts at startCompound, not at its goroutine
+		create := errors.Async(func() error {
+			ok, err := s.createSession(ctx, j.launch, j.cfg, opts)
+			results[i].ok = ok
+			return err
+		})
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ok, err := s.createSession(ctx, j.launch, j.cfg, opts)
-			results[i] = result{ok, err}
+			results[i].err = create()
 		}()
 	}
 	wg.Wait()
@@ -690,14 +695,17 @@ func (s *Service) Stop(ctx context.Context, sess *Session, disconnect, suspend b
 	var wg sync.WaitGroup
 	errs := make([]error, len(sessions))
 	for i, x := range sessions {
+		// errors.Async, made here: the route of a session's failure starts at Stop, not at its goroutine
+		stop := errors.Async(func() error {
+			if disconnect {
+				return x.Disconnect(ctx, false, suspend)
+			}
+			return x.Terminate(ctx, false)
+		})
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if disconnect {
-				errs[i] = x.Disconnect(ctx, false, suspend)
-			} else {
-				errs[i] = x.Terminate(ctx, false)
-			}
+			errs[i] = stop()
 		}()
 	}
 	wg.Wait()

@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rm4n0s/errors"
+
 	"github.com/rm4n0s/emetos/extension"
 	"github.com/rm4n0s/emetos/extensions/httpclient/engine"
 	"github.com/rm4n0s/emetos/extensions/httpclient/history"
@@ -285,10 +287,13 @@ func (e *Extension) fail(what string, err error) {
 }
 
 // async runs work off the UI thread, with a context that ends with the extension, and hands its error to done on the UI thread.
+// The work is handed to its goroutine through errors.Async, made here on the UI thread, so the route of the error starts at the
+// function that asked for the work: caller->Extension.async->Extension.async.func1->work.Tag.
 func (e *Extension) async(work func(ctx context.Context) error, done func(err error)) {
 	e.pending.Add(1)
+	run := errors.Async(func() error { return work(e.ctx) })
 	go func() {
-		err := work(e.ctx)
+		err := run()
 		e.api.Post(func() {
 			defer e.pending.Add(-1)
 			done(err)

@@ -1,6 +1,7 @@
 package gitscm
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,7 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rm4n0s/errors"
+
 	"github.com/rm4n0s/emetos/extension"
+	"github.com/rm4n0s/emetos/extensions/gitscm/git"
 	"github.com/rm4n0s/emetos/extensions/gitscm/gittest"
 )
 
@@ -104,6 +108,27 @@ func stageRig(t *testing.T, o rigOptions) (*rig, *gittest.Repo, *repository) {
 	r := newRig(t, e, o)
 	r.settle()
 	return r, repo, r.repo(repo.Dir)
+}
+
+// TestAMutationKeepsTheRouteOfTheCommand: a mutation runs on a goroutine and its failure reaches the UI thread with a route that starts
+// at the function that asked for it, as if mutate had run it itself (errors.Async).
+func TestAMutationKeepsTheRouteOfTheCommand(t *testing.T) {
+	r, _, rp := stageRig(t, rigOptions{})
+	var got error
+	rp.mutate(mutation{
+		name:   "test",
+		run:    func(context.Context, *git.Repo) error { return errors.New("TestMutationFailed", "the mutation failed") },
+		failed: func(err error) bool { got = err; return true },
+	})
+	r.idle(rp)
+	appErr, ok := errors.FromError(got)
+	if !ok {
+		t.Fatalf("expected *errors.Error, got %T: %v", got, got)
+	}
+	const want = "repository.mutate->repository.mutate.func1->TestAMutationKeepsTheRouteOfTheCommand.func1.TestMutationFailed"
+	if !appErr.HasRoute(want) {
+		t.Errorf("unexpected failure path: %s, want %s", appErr.Route(), want)
+	}
 }
 
 func TestStageCommands(t *testing.T) {
@@ -614,4 +639,51 @@ func TestCommandsOfAHostWithoutDialogsAskNothingAndLogNothing(t *testing.T) {
 		t.Errorf("a stage asked %q", d[0].Spec().Message)
 	}
 	_ = repo
+}
+
+// TestParallelGitCommandsKeepTheRouteOfTheirCaller: the listings of a new worktree and the two commands of a refresh run on goroutines
+// of their own, and the route of a failure starts at the function that started them (errors.Async). The context has ended, so every
+// command fails before it starts a process: in the queue when the queue sees the context first (GitQueueCancelled), else when the
+// process is started (GitStartFailed).
+func TestParallelGitCommandsKeepTheRouteOfTheirCaller(t *testing.T) {
+	_, _, rp := stageRig(t, rigOptions{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name   string
+		run    func() error
+		routes [2]string
+	}{
+		{"the folders to link", func() error {
+			_, err := symlinkCandidates(ctx, rp.repo, nil)
+			return err
+		}, [2]string{
+			"symlinkCandidates->symlinkCandidates.func1->Repo.LsIgnored->Repo.read->Queue.Do.GitQueueCancelled",
+			"symlinkCandidates->symlinkCandidates.func1->Repo.LsIgnored->Repo.read->Queue.Do->Repo.read.func1->Runner.Run->Runner.execute.GitStartFailed",
+		}},
+		{"the paths to copy", func() error {
+			_, err := includePaths(ctx, rp.repo, rp.root, nil, nil)
+			return err
+		}, [2]string{
+			"includePaths->includePaths.func1->Repo.LsIgnored->Repo.read->Queue.Do.GitQueueCancelled",
+			"includePaths->includePaths.func1->Repo.LsIgnored->Repo.read->Queue.Do->Repo.read.func1->Runner.Run->Runner.execute.GitStartFailed",
+		}},
+		{"the refresh", func() error {
+			return compute(ctx, rp.repo, git.StatusOptions{}, rp.loc.GitDir, rp.loc.GitDir, "", "", "").err
+		}, [2]string{
+			"compute->compute.func1->Repo.Status->Repo.stream->Queue.Do.GitQueueCancelled",
+			"compute->compute.func1->Repo.Status->Repo.stream->Queue.Do->Repo.stream.func1->Runner.RunStream->Runner.execute.GitStartFailed",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			appErr, ok := errors.FromError(tt.run())
+			if !ok {
+				t.Fatal("expected an *errors.Error")
+			}
+			if !appErr.HasRoute(tt.routes[0]) && !appErr.HasRoute(tt.routes[1]) {
+				t.Errorf("unexpected failure path: %s, want %s or %s", appErr.Route(), tt.routes[0], tt.routes[1])
+			}
+		})
+	}
 }

@@ -61,8 +61,10 @@ func (r *repository) mutate(m mutation) {
 	// those that its end asks, are shown there
 	origin := x.api.Origins().Current()
 	ctx, repo, gen := withOrigin(r.ctx, origin), r.repo, r.gen
+	// errors.Async is called here, on the UI thread, so the route of a failure starts at the command that asked for the mutation
+	run := errors.Async(func() error { return m.run(ctx, repo) })
 	go func() {
-		err := m.run(ctx, repo)
+		err := run()
 		x.api.Post(func() {
 			x.api.Origins().Run(origin, func() {
 				if r.disposed {

@@ -398,6 +398,16 @@ func TestARefreshIsCoalesced(t *testing.T) {
 	}
 }
 
+// TestACoalescedRunKeepsTheRouteOfTheAsk: the run of a round is on a goroutine of the queue, and the route of its error starts at the
+// ask that made the round, as if Coalesce had run it itself (errors.Async).
+func TestACoalescedRunKeepsTheRouteOfTheAsk(t *testing.T) {
+	q := NewQueue(0)
+	err := q.Coalesce(context.Background(), "refresh", Op{Scope: ScopeAll}, func(context.Context) error {
+		return errors.New("TestRefreshFailed", "the refresh failed")
+	})
+	wantRoute(t, err, "Queue.Coalesce->Queue.Coalesce.func1->Queue.Do->TestACoalescedRunKeepsTheRouteOfTheAsk.func1.TestRefreshFailed")
+}
+
 func TestCoalescedKeysAreIndependentAndACallerCanLeave(t *testing.T) {
 	q := NewQueue(0)
 	gate := make(chan struct{})
