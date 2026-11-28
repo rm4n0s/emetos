@@ -1,0 +1,13 @@
+# Emetos's desktop application, for Soft (github.com/rm4n0s/soft): when Soft installs Emetos, it
+# gets a menu entry with Emetos's icon. The other programs of the module (gitfixture and the
+# scripts) are development tools and install as command-line programs.
+
+[[app]]
+cmd        = "./cmd/emetos"
+name       = "Emetos"
+comment    = "Code editor in the spirit of Visual Studio Code, written in Go"
+categories = ["Development", "TextEditor", "IDE"]
+keywords   = ["code", "editor", "text", "programming", "ide"]
+id         = "dev.emetos.Emetos"
+wm-class   = "dev.emetos.Emetos"
+icons      = ["assets/icons/emetos-*.png"]
