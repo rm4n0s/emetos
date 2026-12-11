@@ -1,0 +1,41 @@
+{
+  "name": "varemara",
+  "displayName": "Varemara",
+  "description": "Varemara source files (.vare) and module files (vare.mod), written for Emetos",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "contributes": {
+    "languages": [
+      {
+        "id": "varemara",
+        "extensions": [".vare"],
+        "aliases": ["Varemara", "varemara", "vare"],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "vare.mod",
+        "filenames": ["vare.mod"],
+        "aliases": ["Varemara Module File", "vare.mod"],
+        "configuration": "./vare.mod.language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "varemara",
+        "scopeName": "source.varemara",
+        "path": "./syntaxes/varemara.tmLanguage.json"
+      },
+      {
+        "language": "vare.mod",
+        "scopeName": "source.vare.mod",
+        "path": "./syntaxes/vare.mod.tmLanguage.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[varemara]": {
+        "editor.insertSpaces": false
+      }
+    }
+  }
+}

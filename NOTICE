@@ -284,3 +284,12 @@ Linked Go modules:
     <path>" in a comment. js-debug itself is not bundled: on the user's click "JavaScript Debugger: Download" fetches the release
     pinned in extensions/javascript/jsdebug.go (js-debug-dap-v1.140.0.tar.gz, with its SHA-256) into Emetos's data folder, and
     scripts/fetch-tools.sh fetches the same archive, into /var/tmp/emetos-tools, for the tests and the proof.
+
+27. The Varemara language pack (extensions/varemara)
+    Files:   extensions/varemara/assets/syntaxes/varemara.tmLanguage.json and vare.mod.tmLanguage.json, TextMate grammars
+             written for Emetos (the project's own work) after the specification of the Varemara language;
+             no grammar of another project was copied into them.
+             extensions/varemara/assets/language-configuration.json follows VS Code's extensions/go/language-configuration.json
+             (MIT, Microsoft Corporation; the text is in third_party/vscode-extensions/LICENSE.txt), with the resume block of
+             Varemara added to its indentation rules.
+    License: MIT (see LICENSE, and VS Code's for the language configuration).

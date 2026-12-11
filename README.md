@@ -146,7 +146,7 @@ The feature list of [SPEC §3](docs/SPEC.md#3-areas), in short. The first two gr
 - Line commands: move, copy, delete, insert, join, transpose, sort, trim trailing whitespace, change case, line and block comments.
 - Multiple cursors (Alt+Click, add next occurrence with Ctrl+D, select all occurrences, column selection), expand and shrink selection, cursor undo, the primary selection of X11 and Wayland.
 - Find and replace with regular expressions, match case, whole word, find in selection and preserve case.
-- Syntax highlighting with TextMate grammars and VS Code's color themes, for Go, JSON, YAML, Markdown, Python, JavaScript, TypeScript, HTML, CSS, SCSS, Less, XML, SQL, shell, Makefile, Dockerfile, INI, C, C++, Rust, Java, C#, diff, git files and Go module files.
+- Syntax highlighting with TextMate grammars and VS Code's color themes, for Go, JSON, YAML, Markdown, Python, JavaScript, TypeScript, HTML, CSS, SCSS, Less, XML, SQL, shell, Makefile, Dockerfile, INI, C, C++, Rust, Java, C#, Varemara, diff, git files and Go module files.
 - Bracket matching, bracket pair colorization and guides, indent guides, folding (by indentation and `#region`), minimap, sticky scroll, breadcrumbs.
 - Snippets in VS Code's syntax (your own files, tab-completion) and Emmet abbreviations for HTML and CSS.
 - Diff editor (side by side and inline, with character-level changes) and a three-way merge editor with accept incoming, current or both, usable from `git` through `--diff`, `--merge` and `--wait`.
@@ -230,7 +230,7 @@ An extension contributes any mix of **seven kinds of contribution**, each drawn 
 Beside these, an extension can add commands, keys, menu items, settings, language packs (grammars, themes, snippets) and language servers. Extensions talk to each other only through **events** (publish, subscribe, request and reply), and they only see the events of their own tab. **Event sharing**: events cross from one window tab to another only along a link that **you** allow, in one direction, asked in the receiving tab (Allow, This Session Only or Deny) and kept in `event-sharing.json`. The page **Extensions › Event Sharing** lists the links, removes them, and marks a workspace **private**, which sends nothing out. No settings file can create a link.
 
 **What is bundled:**
-- **Language packs**: the 22 languages of [SPEC §8.1](docs/SPEC.md#81-languages-corelanguage) (Go, JSON, YAML, Markdown, Python, JavaScript, TypeScript, HTML, CSS, SCSS, Less, XML, SQL, shell, Makefile, Dockerfile, INI, C and C++, Rust, diff, git files and Go modules).
+- **Language packs**: the 22 languages of [SPEC §8.1](docs/SPEC.md#81-languages-corelanguage) (Go, JSON, YAML, Markdown, Python, JavaScript, TypeScript, HTML, CSS, SCSS, Less, XML, SQL, shell, Makefile, Dockerfile, INI, C and C++, Rust, diff, git files and Go modules), and since then Java, C# and Varemara (`.vare` and `vare.mod`: highlighting, comments, brackets and indentation; no language server yet).
 - **Search**: VS Code's Search view, find and replace in the files of the folder, above.
 - **Terminal**: shells in the panel, below.
 - **Git**: VS Code's Git and the Source Control it is built on: the Source Control view, the Graph and the Timeline, drawn by Emetos and filled by the extension, below.

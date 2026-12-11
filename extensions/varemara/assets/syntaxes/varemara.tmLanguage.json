@@ -1,0 +1,257 @@
+{
+	"name": "Varemara",
+	"scopeName": "source.varemara",
+	"comment": "Written for Emetos after the lexical elements, keywords and predeclared names of the Varemara specification (its §4): Go's tokens, with cant, fail, try, grows, grow, resume and context, route literals joined by ->, [dynamic]T and //vare: directives.",
+	"patterns": [
+		{ "include": "#directive" },
+		{ "include": "#comments" },
+		{ "include": "#strings" },
+		{ "include": "#route" },
+		{ "include": "#package" },
+		{ "include": "#function-declaration" },
+		{ "include": "#type-declaration" },
+		{ "include": "#cant-grows" },
+		{ "include": "#fail-grow" },
+		{ "include": "#dynamic" },
+		{ "include": "#keywords" },
+		{ "include": "#builtin-types" },
+		{ "include": "#constants" },
+		{ "include": "#builtin-functions" },
+		{ "include": "#function-call" },
+		{ "include": "#numbers" },
+		{ "include": "#operators" },
+		{ "include": "#punctuation" }
+	],
+	"repository": {
+		"directive": {
+			"match": "^\\s*((//)(vare:[A-Za-z]+))(.*)$",
+			"name": "meta.directive.varemara",
+			"captures": {
+				"1": { "name": "keyword.control.directive.varemara" },
+				"2": { "name": "punctuation.definition.directive.varemara" },
+				"4": { "name": "meta.directive.arguments.varemara" }
+			}
+		},
+		"comments": {
+			"patterns": [
+				{
+					"begin": "/\\*",
+					"end": "\\*/",
+					"name": "comment.block.varemara",
+					"beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.varemara" } },
+					"endCaptures": { "0": { "name": "punctuation.definition.comment.end.varemara" } }
+				},
+				{
+					"match": "(//).*$",
+					"name": "comment.line.double-slash.varemara",
+					"captures": { "1": { "name": "punctuation.definition.comment.varemara" } }
+				}
+			]
+		},
+		"strings": {
+			"patterns": [
+				{
+					"begin": "\"",
+					"end": "\"|$",
+					"name": "string.quoted.double.varemara",
+					"beginCaptures": { "0": { "name": "punctuation.definition.string.begin.varemara" } },
+					"endCaptures": { "0": { "name": "punctuation.definition.string.end.varemara" } },
+					"patterns": [{ "include": "#escapes" }]
+				},
+				{
+					"begin": "`",
+					"end": "`",
+					"name": "string.quoted.raw.varemara",
+					"beginCaptures": { "0": { "name": "punctuation.definition.string.begin.varemara" } },
+					"endCaptures": { "0": { "name": "punctuation.definition.string.end.varemara" } }
+				},
+				{
+					"match": "(')((?:[^'\\\\]|\\\\(?:[abfnrtv\\\\'\"]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{3})))(')",
+					"name": "string.quoted.rune.varemara",
+					"captures": {
+						"1": { "name": "punctuation.definition.string.begin.varemara" },
+						"2": { "patterns": [{ "include": "#escapes" }] },
+						"3": { "name": "punctuation.definition.string.end.varemara" }
+					}
+				}
+			]
+		},
+		"escapes": {
+			"patterns": [
+				{
+					"match": "\\\\(?:[abfnrtv\\\\'\"]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{3})",
+					"name": "constant.character.escape.varemara"
+				},
+				{
+					"match": "\\\\.",
+					"name": "invalid.illegal.unknown-escape.varemara"
+				}
+			]
+		},
+		"route": {
+			"comment": "A route literal: Step { -> Step } [ .Tag ], with a step a name or Type.Name (SPEC §8.6). One without -> is a name like any other.",
+			"match": "\\b[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*(?:\\s*->\\s*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)+",
+			"name": "meta.route.varemara",
+			"captures": {
+				"0": {
+					"patterns": [
+						{ "match": "->", "name": "keyword.operator.route.varemara" },
+						{ "match": "\\.", "name": "punctuation.accessor.varemara" },
+						{ "match": "[A-Za-z_]\\w*", "name": "entity.name.function.route.varemara" }
+					]
+				}
+			}
+		},
+		"package": {
+			"patterns": [
+				{
+					"match": "\\b(package)\\s+([A-Za-z_]\\w*)",
+					"captures": {
+						"1": { "name": "keyword.other.package.varemara" },
+						"2": { "name": "entity.name.type.package.varemara" }
+					}
+				},
+				{ "match": "\\bimport\\b", "name": "keyword.other.import.varemara" }
+			]
+		},
+		"function-declaration": {
+			"comment": "func Name( and func (r *T) Name( and func Name[T any](; a function literal, func(, is the keyword alone.",
+			"match": "\\b(func)\\s+(?:(\\([^()]*\\))\\s*)?([A-Za-z_]\\w*)(?=\\s*[\\[(])",
+			"captures": {
+				"1": { "name": "storage.type.function.varemara" },
+				"2": { "patterns": [{ "include": "$self" }] },
+				"3": { "name": "entity.name.function.varemara" }
+			}
+		},
+		"type-declaration": {
+			"patterns": [
+				{
+					"match": "\\b(type)\\s+([A-Za-z_]\\w*)",
+					"captures": {
+						"1": { "name": "storage.type.type.varemara" },
+						"2": { "name": "entity.name.type.varemara" }
+					}
+				},
+				{
+					"comment": "A type of a group, type ( ... ), at the start of its line.",
+					"match": "^\\s*([A-Za-z_]\\w*)(?=\\s+(?:struct|interface)\\b)",
+					"captures": { "1": { "name": "entity.name.type.varemara" } }
+				}
+			]
+		},
+		"cant-grows": {
+			"comment": "cant and grows, with the tags that the signature declares: cant AccountIsEmpty, InvestmentLost (SPEC §6).",
+			"match": "\\b(cant|grows)\\b((?:\\s*(?!(?:cant|grows)\\b)[A-Za-z_]\\w*\\s*,)*\\s*(?!(?:cant|grows)\\b)[A-Za-z_]\\w*)?",
+			"captures": {
+				"1": { "name": "storage.modifier.varemara" },
+				"2": {
+					"patterns": [
+						{ "match": "[A-Za-z_]\\w*", "name": "entity.name.type.tag.varemara" },
+						{ "match": ",", "name": "punctuation.separator.varemara" }
+					]
+				}
+			}
+		},
+		"fail-grow": {
+			"comment": "fail Tag(\"message\", ...) and grow Tag(...) name a tag (SPEC §9.2, §10.1); fail e passes an error on.",
+			"patterns": [
+				{
+					"match": "\\b(fail)\\s+([A-Za-z_]\\w*)(?=\\s*\\(\\s*[\"`])",
+					"captures": {
+						"1": { "name": "keyword.control.varemara" },
+						"2": { "name": "entity.name.type.tag.varemara" }
+					}
+				},
+				{
+					"match": "\\b(grow)\\s+([A-Za-z_]\\w*)(?=\\s*\\()",
+					"captures": {
+						"1": { "name": "keyword.control.varemara" },
+						"2": { "name": "entity.name.type.tag.varemara" }
+					}
+				}
+			]
+		},
+		"dynamic": {
+			"match": "(?<=\\[)\\s*(dynamic)\\s*(?=\\])",
+			"captures": { "1": { "name": "storage.modifier.dynamic.varemara" } }
+		},
+		"keywords": {
+			"patterns": [
+				{
+					"match": "\\b(?:break|case|continue|default|defer|else|fallthrough|for|if|range|return|switch|fail|try|grow|resume)\\b",
+					"name": "keyword.control.varemara"
+				},
+				{
+					"match": "\\b(?:func|var|const|type|struct|interface|map)\\b",
+					"name": "storage.type.varemara"
+				},
+				{
+					"match": "\\b(?:cant|grows)\\b",
+					"name": "storage.modifier.varemara"
+				},
+				{
+					"match": "\\bcontext\\b",
+					"name": "variable.language.context.varemara"
+				}
+			]
+		},
+		"builtin-types": {
+			"match": "\\b(?:bool|byte|rune|u?int(?:8|16|32|64)?|uintptr|float(?:32|64)|string|any|comparable|error|tag|route|place)\\b",
+			"name": "support.type.builtin.varemara"
+		},
+		"constants": {
+			"match": "\\b(?:true|false|nil|iota)\\b",
+			"name": "constant.language.varemara"
+		},
+		"builtin-functions": {
+			"match": "\\b(?:new|make|free|freeAll|clone|append|len|cap|copy|delete|panic|print|println|here|branch)\\b(?=\\s*\\()",
+			"name": "support.function.builtin.varemara"
+		},
+		"function-call": {
+			"match": "\\b[A-Za-z_]\\w*(?=\\s*\\()",
+			"name": "entity.name.function.call.varemara"
+		},
+		"numbers": {
+			"patterns": [
+				{
+					"match": "\\b0[xX][0-9A-Fa-f_]*(?:\\.[0-9A-Fa-f_]*)?[pP][+-]?[0-9][0-9_]*\\b",
+					"name": "constant.numeric.float.hexadecimal.varemara"
+				},
+				{ "match": "\\b0[xX][0-9A-Fa-f_]+\\b", "name": "constant.numeric.integer.hexadecimal.varemara" },
+				{ "match": "\\b0[bB][01_]+\\b", "name": "constant.numeric.integer.binary.varemara" },
+				{ "match": "\\b0[oO][0-7_]+\\b", "name": "constant.numeric.integer.octal.varemara" },
+				{
+					"match": "(?:\\b[0-9][0-9_]*\\.[0-9_]*|(?<![\\w.])\\.[0-9][0-9_]*)(?:[eE][+-]?[0-9][0-9_]*)?(?![\\w.])|\\b[0-9][0-9_]*[eE][+-]?[0-9][0-9_]*\\b",
+					"name": "constant.numeric.float.decimal.varemara"
+				},
+				{ "match": "\\b[0-9][0-9_]*\\b", "name": "constant.numeric.integer.decimal.varemara" }
+			]
+		},
+		"operators": {
+			"patterns": [
+				{ "match": "\\.\\.\\.", "name": "keyword.operator.ellipsis.varemara" },
+				{ "match": "->", "name": "keyword.operator.route.varemara" },
+				{ "match": ":=", "name": "keyword.operator.assignment.declaration.varemara" },
+				{ "match": "<<=|>>=|&\\^=|[-+*/%&|^]=", "name": "keyword.operator.assignment.compound.varemara" },
+				{ "match": "==|!=|<=|>=", "name": "keyword.operator.comparison.varemara" },
+				{ "match": "&&|\\|\\|", "name": "keyword.operator.logical.varemara" },
+				{ "match": "\\+\\+|--", "name": "keyword.operator.increment-decrement.varemara" },
+				{ "match": "<<|>>|&\\^", "name": "keyword.operator.bitwise.varemara" },
+				{ "match": "[<>]", "name": "keyword.operator.comparison.varemara" },
+				{ "match": "=", "name": "keyword.operator.assignment.varemara" },
+				{ "match": "!", "name": "keyword.operator.logical.varemara" },
+				{ "match": "[&|^]", "name": "keyword.operator.bitwise.varemara" },
+				{ "match": "[-+*/%]", "name": "keyword.operator.arithmetic.varemara" },
+				{ "match": "~", "name": "keyword.operator.tilde.varemara" }
+			]
+		},
+		"punctuation": {
+			"patterns": [
+				{ "match": "\\.", "name": "punctuation.accessor.varemara" },
+				{ "match": ",", "name": "punctuation.separator.varemara" },
+				{ "match": ";", "name": "punctuation.terminator.varemara" },
+				{ "match": ":", "name": "punctuation.separator.colon.varemara" }
+			]
+		}
+	}
+}

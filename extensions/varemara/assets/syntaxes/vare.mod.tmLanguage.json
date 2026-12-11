@@ -1,0 +1,30 @@
+{
+	"name": "Varemara Module File",
+	"scopeName": "source.vare.mod",
+	"comment": "Written for Emetos: the vare.mod file at the root of a Varemara module, with the line module <path> (§4.1 of the Varemara specification).",
+	"patterns": [
+		{
+			"begin": "/\\*",
+			"end": "\\*/",
+			"name": "comment.block.vare.mod",
+			"beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.vare.mod" } },
+			"endCaptures": { "0": { "name": "punctuation.definition.comment.end.vare.mod" } }
+		},
+		{
+			"match": "(//).*$",
+			"name": "comment.line.double-slash.vare.mod",
+			"captures": { "1": { "name": "punctuation.definition.comment.vare.mod" } }
+		},
+		{
+			"match": "^\\s*(module)\\b(?:\\s+(\"[^\"]*\"|`[^`]*`|[^\\s/]+(?:/[^\\s/]+)*))?",
+			"captures": {
+				"1": { "name": "keyword.other.module.vare.mod" },
+				"2": { "name": "string.unquoted.module-path.vare.mod" }
+			}
+		},
+		{
+			"match": "^\\s*([A-Za-z_][\\w-]*)\\b",
+			"captures": { "1": { "name": "keyword.other.directive.vare.mod" } }
+		}
+	]
+}
